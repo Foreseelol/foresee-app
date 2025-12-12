@@ -1,0 +1,13 @@
+import React, { PropsWithChildren } from 'react'
+import { ScrollView, type ViewProps } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+
+export function AppPage({ children, style, ...props }: PropsWithChildren<ViewProps>) {
+  return (
+    <ScrollView style={{ flex: 1 }} {...props}>
+      <SafeAreaView style={[{ flex: 1, gap: 16, paddingHorizontal: 16, paddingVertical: 20 }, style]}>
+        {children}
+      </SafeAreaView>
+    </ScrollView>
+  )
+}
