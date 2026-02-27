@@ -7,6 +7,7 @@ import { PurseIcon } from '@/components/icons'
 import TransactionError from '@/components/TransactionError'
 import TransactionProcessing from '@/components/TransactionProcessing'
 import TransactionSuccess from '@/components/TransactionSuccess'
+import { JUPUSD_ASSET_ID } from '@/constants/app.const'
 import { useUserData } from '@/hooks/use-user-data'
 import useEvent from '@/hooks/useEvent'
 import useFirebaseAnalytics from '@/hooks/useFirebaseAnalytics'
@@ -33,7 +34,7 @@ const SellDialog: FC<WithdrawDialogProps> = ({ isOpen, sellData, onClose }) => {
     return userProfile?.walletAddresses.find((item) => item.chain === 'solana')?.address || ''
   }, [userProfile])
 
-  const handleShellPosition = async () => {
+  const handleSellPosition = async () => {
     if (!walletAddress) return
     const analyticData = {
       amount: sellData.totalCost + sellData.unrealizedPnL,
@@ -47,11 +48,12 @@ const SellDialog: FC<WithdrawDialogProps> = ({ isOpen, sellData, onClose }) => {
 
       const sellAmount = Math.floor((sellData.totalCost + sellData.unrealizedPnL) * Math.pow(10, 6))
       const data = {
+        eventId: sellData.event.jupiterEventId,
         marketId: sellData.market.jupiterMarketId,
         isYes: sellData.isYes,
         isBuy: false,
         depositAmount: sellAmount,
-        assetId: '7c0502de-4b44-4bf9-b5b2-008d180bd74d',
+        assetId: JUPUSD_ASSET_ID,
       }
 
       const res = await handleCreateOrderEvent(walletAddress, data)
@@ -122,7 +124,7 @@ const SellDialog: FC<WithdrawDialogProps> = ({ isOpen, sellData, onClose }) => {
           </View>
 
           <View style={styles.receiveContainer}>
-            <AppText style={styles.receiveLabel}>Recevie</AppText>
+            <AppText style={styles.receiveLabel}>Receive</AppText>
 
             <View style={styles.receiveAmountRow}>
               <PurseIcon width={32} height={32} />
@@ -132,7 +134,7 @@ const SellDialog: FC<WithdrawDialogProps> = ({ isOpen, sellData, onClose }) => {
             </View>
           </View>
 
-          <AppButton title="Cash out" style={styles.button} onPress={handleShellPosition} />
+          <AppButton title="Cash out" style={styles.button} onPress={handleSellPosition} />
         </View>
       )}
     </AppDialog>

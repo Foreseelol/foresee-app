@@ -3,7 +3,7 @@ export const HEADER_DEFAULT = {
   'Content-Type': 'application/json',
 }
 
-export const BASE_URL: string = ''
+export const BASE_URL: string = 'https://service.foresee.lol/api'
 
 export const TIMEOUT = 30000
 

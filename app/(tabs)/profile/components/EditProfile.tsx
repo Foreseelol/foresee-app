@@ -2,10 +2,22 @@ import { AppButton } from '@/components/app-button'
 import { AppExternalLink } from '@/components/app-external-link'
 import { AppImage } from '@/components/app-image'
 import { AppText } from '@/components/app-text'
-import CustomAlert from '@/components/CustomAlert'
-import { ArrowDirectionIcon, CopyIcon, NetworkIcon, SupportIcon, TwitterIcon } from '@/components/icons'
+import {
+  ArrowDirectionIcon,
+  CopyIcon,
+  LinkIcon,
+  NetworkIcon,
+  SupportIcon,
+  TwitterIcon,
+  UnlinkIcon,
+} from '@/components/icons'
+import { useMobileWallet } from '@/components/solana/use-mobile-wallet'
 import { usePrivyAuth } from '@/hooks/use-privy-auth'
+import useConnectSeeker from '@/hooks/useConnectSeeker'
 import { useCustomAlert } from '@/hooks/useCustomAlert'
+import { GiftStageEnum } from '@/models/campaign.model'
+import { userService } from '@/services/user-service'
+import { useCampaignStore } from '@/stores/campaign-store'
 import { useUserStore } from '@/stores/user-store'
 import { ellipsify } from '@/utils/ellipsify'
 import * as Clipboard from 'expo-clipboard'
@@ -15,19 +27,31 @@ import { Alert, Pressable, StyleSheet, View } from 'react-native'
 const EditProfile: FC<EditProfileProps> = ({ onBack }) => {
   const { userProfile } = useUserStore()
   const { logout } = usePrivyAuth()
-  const { alertVisible, alertConfig, hideAlert, showSuccess } = useCustomAlert()
+  const { disconnect } = useMobileWallet()
+  const { handleConnectWallet } = useConnectSeeker()
+  const { showSuccess } = useCustomAlert()
+  const { setCurrentStageGift } = useCampaignStore()
 
   const solanaAddress = useMemo(() => {
     return userProfile?.walletAddresses.find((item) => item.chain === 'solana')?.address || ''
   }, [userProfile])
 
-  const handleCopyAddress = async () => {
+  const handleCopyAddress = async (address: string) => {
     try {
-      await Clipboard.setStringAsync(solanaAddress)
+      await Clipboard.setStringAsync(address)
       showSuccess('Copy success!')
     } catch (error) {
       console.error('❌ Failed to copy address:', error)
       Alert.alert('Error', 'Failed to copy address')
+    }
+  }
+
+  const handleUnlinkWallet = async () => {
+    const res = await userService.postUnLinkWalletService()
+
+    if (res) {
+      await userService.fetchCurrentUser(true)
+      disconnect()
     }
   }
 
@@ -60,11 +84,38 @@ const EditProfile: FC<EditProfileProps> = ({ onBack }) => {
         </View>
 
         <View style={styles.fieldGroup}>
-          <AppText style={styles.fieldLabel}>Solana Address</AppText>
+          <AppText style={styles.fieldLabel}>Seeker Wallet</AppText>
+
+          {userProfile?.linkedWallet?.walletAddress ? (
+            <View style={styles.addressRow}>
+              <AppText style={styles.fieldValue}>
+                {ellipsify(userProfile?.linkedWallet?.walletAddress, 12, '...')}
+              </AppText>
+              <Pressable
+                onPress={() => handleCopyAddress(userProfile?.linkedWallet?.walletAddress)}
+                style={styles.copyButton}
+              >
+                <CopyIcon width={24} height={24} color={'#FAFAFC'} />
+              </Pressable>
+
+              <Pressable style={styles.copyButton} onPress={handleUnlinkWallet}>
+                <UnlinkIcon width={24} height={24} color={'#FAFAFC'} />
+              </Pressable>
+            </View>
+          ) : (
+            <Pressable style={styles.addressRow} onPress={handleConnectWallet}>
+              <LinkIcon width={20} height={20} color={'#53B1FD'} />
+              <AppText style={{ fontSize: 14, fontFamily: 'Rubik_400Regular', color: '#53B1FD' }}>Connect</AppText>
+            </Pressable>
+          )}
+        </View>
+
+        <View style={styles.fieldGroup}>
+          <AppText style={styles.fieldLabel}>Foresee Wallet</AppText>
 
           <View style={styles.addressRow}>
             <AppText style={styles.fieldValue}>{ellipsify(solanaAddress, 12, '...')}</AppText>
-            <Pressable onPress={handleCopyAddress} style={styles.copyButton}>
+            <Pressable onPress={() => handleCopyAddress(solanaAddress)} style={styles.copyButton}>
               <CopyIcon width={24} height={24} color={'#FAFAFC'} />
             </Pressable>
           </View>
@@ -101,18 +152,13 @@ const EditProfile: FC<EditProfileProps> = ({ onBack }) => {
         </View>
       </View>
 
-      <AppButton variant="logout" title="Logout" onPress={logout} />
-
-      <CustomAlert
-        visible={alertVisible}
-        title={alertConfig.title}
-        message={alertConfig.message}
-        type={alertConfig.type}
-        onClose={hideAlert}
-        onConfirm={alertConfig.onConfirm}
-        confirmText={alertConfig.confirmText}
-        cancelText={alertConfig.cancelText}
-        showCancel={alertConfig.showCancel}
+      <AppButton
+        variant="logout"
+        title="Logout"
+        onPress={() => {
+          logout()
+          setCurrentStageGift(GiftStageEnum.DO_TASK)
+        }}
       />
     </View>
   )

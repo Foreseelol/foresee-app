@@ -2,29 +2,39 @@ import { AppButton } from '@/components/app-button'
 import AppInput from '@/components/app-input'
 import { AppText } from '@/components/app-text'
 import { AddCircleIcon } from '@/components/icons'
+import { AppConstant } from '@/constants'
+import { useRemoteConfigFireBase } from '@/hooks/useRemoteConfigFireBase'
 import { EventType } from '@/models/campaign.model'
+import { userService } from '@/services/user-service'
 import { useUserStore } from '@/stores/user-store'
+import { getCampaignOptionId } from '@/utils/common.utils'
 import { formatNumber } from '@/utils/format.utils'
-import React, { FC, Fragment, useMemo, useState } from 'react'
+import React, { FC, Fragment, useEffect, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
 const BuyTicket: FC<BuyTicketProps> = ({ betAction, campaignEvent, onApprove }) => {
-  const { walletBalances, setIsOpenDepositDialog } = useUserStore()
+  const { solBalance, walletBalances, setIsOpenDepositDialog, userProfile } = useUserStore()
+  const { config, loading } = useRemoteConfigFireBase()
   const [quantity, setQuantity] = useState('1')
 
   const usdcBalance = useMemo(() => {
     return walletBalances?.balances?.find((item) => item.assetSymbol === 'USDC')?.totalBalance || 0
   }, [walletBalances])
 
+  const gasFeeCampaignEvent = useMemo(() => {
+    if (loading) return 0
+    return Number(config?.gas_fee_campaign_event?.value) ?? 0.1
+  }, [config, loading])
+
   const toWinAmount = useMemo(() => {
     const userBuyTickets = Number(quantity)
 
     const totalVolume =
       campaignEvent.initPrize +
-      campaignEvent.totalTicketsSold * campaignEvent.ticketPrice +
+      (campaignEvent.totalTicketsSold - campaignEvent.currentFreeTicketsClaimed) * campaignEvent.ticketPrice +
       userBuyTickets * campaignEvent.ticketPrice
 
-    const userBetOptionId = campaignEvent.options.find((item) => item.value === betAction)?.id || ''
+    const userBetOptionId = getCampaignOptionId(betAction, campaignEvent.options)
 
     const totalTicketSoldWinning =
       userBuyTickets + (campaignEvent?.options?.find((item) => item.id === userBetOptionId)?.totalTickets || 0)
@@ -35,6 +45,16 @@ const BuyTicket: FC<BuyTicketProps> = ({ betAction, campaignEvent, onApprove }) 
 
     return (totalVolume / totalTicketSoldWinning) * totalUserTickets
   }, [campaignEvent, betAction, quantity])
+
+  const isDisableButton = useMemo(() => {
+    return (
+      Number(quantity) * campaignEvent.ticketPrice > usdcBalance ||
+      !quantity ||
+      Number(quantity) === 0 ||
+      (solBalance < AppConstant.ESTIMATE_GAS_FEE_CAMPAIGN &&
+        Number(quantity) * campaignEvent.ticketPrice + gasFeeCampaignEvent > usdcBalance)
+    )
+  }, [campaignEvent.ticketPrice, gasFeeCampaignEvent, quantity, solBalance, usdcBalance])
 
   const handleQuantityChange = (text: string) => {
     const numericValue = text.replace(/[^0-9]/g, '')
@@ -47,6 +67,13 @@ const BuyTicket: FC<BuyTicketProps> = ({ betAction, campaignEvent, onApprove }) 
   const handleDeposit = () => {
     setIsOpenDepositDialog(true)
   }
+
+  useEffect(() => {
+    const walletAddress = userProfile?.walletAddresses.find((item) => item.chain === 'solana')?.address || ''
+
+    if (!walletAddress) return
+    userService.getSolBalance(walletAddress)
+  }, [userProfile])
 
   return (
     <View style={styles.container}>
@@ -87,19 +114,26 @@ const BuyTicket: FC<BuyTicketProps> = ({ betAction, campaignEvent, onApprove }) 
 
       <View style={styles.divider} />
 
-      <View style={styles.paymentRow}>
-        <AppText style={styles.paymentLabel}>You pay (1 ticket = ${formatNumber(campaignEvent.ticketPrice)})</AppText>
-        <AppText
-          style={styles.paymentAmount}
-        >{`$${formatNumber(campaignEvent.ticketPrice * Number(quantity))} ${Number(quantity) > 0 ? `(${quantity} tickets)` : ''}`}</AppText>
+      <View style={{ gap: 4 }}>
+        <View style={styles.paymentRow}>
+          <AppText style={styles.paymentLabel}>You pay (1 ticket = ${formatNumber(campaignEvent.ticketPrice)})</AppText>
+          <AppText
+            style={styles.paymentAmount}
+          >{`$${formatNumber(campaignEvent.ticketPrice * Number(quantity))} ${Number(quantity) > 0 ? `(${quantity} ${Number(quantity) > 1 ? 'Tickets' : 'Ticket'} )` : ''}`}</AppText>
+        </View>
+
+        {solBalance < AppConstant.ESTIMATE_GAS_FEE_CAMPAIGN ? (
+          <View style={styles.paymentRow}>
+            <AppText style={styles.paymentLabel}>Gas fee</AppText>
+            <AppText style={styles.paymentAmount}>{gasFeeCampaignEvent} USDC</AppText>
+          </View>
+        ) : (
+          <Fragment />
+        )}
       </View>
 
       <View style={{ alignItems: 'center', gap: 10 }}>
-        <AppButton
-          title="Approve"
-          onPress={() => onApprove(Number(quantity))}
-          disabled={Number(quantity) * campaignEvent.ticketPrice > usdcBalance || !quantity || Number(quantity) === 0}
-        />
+        <AppButton title="Approve" onPress={() => onApprove(Number(quantity))} disabled={isDisableButton} />
 
         <AppText style={{ fontSize: 12, fontFamily: 'Rubik_400Regular', color: '#747475' }}>Platform fee: 0.2%</AppText>
       </View>

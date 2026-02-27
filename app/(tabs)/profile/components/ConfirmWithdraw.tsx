@@ -46,7 +46,7 @@ const ConfirmWithdraw: FC<ConfirmWithdrawProps> = ({
 
         <View style={styles.addressSection}>
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-            <AppText style={styles.detailLabel}>Address</AppText>{' '}
+            <AppText style={styles.detailLabel}>Address</AppText>
             {receiverAddress && !isValidAddress ? (
               <AppText style={{ fontSize: 12, fontFamily: 'Rubik_400Regular', color: '#C71414' }}>
                 Invalid Address

@@ -9,6 +9,14 @@ export default function HeaderLayout() {
       }}
     >
       <Stack.Screen name="index" />
+
+      <Stack.Screen
+        name="[eventId]"
+        options={{
+          headerShown: false,
+          title: 'Event Detail',
+        }}
+      />
     </Stack>
   )
 }

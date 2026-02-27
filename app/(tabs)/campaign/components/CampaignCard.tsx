@@ -1,9 +1,9 @@
-import { UsdcLogo } from '@/assets/images'
+import { GiftImage, UsdcLogo } from '@/assets/images'
 import { AppButton } from '@/components/app-button'
 import AppDialog from '@/components/app-dialog'
 import { AppImage } from '@/components/app-image'
 import { AppText } from '@/components/app-text'
-import { ChartIcon, ClockIcon, InformationIcon, ReferralIcon, YeyIcon } from '@/components/icons'
+import { ChartIcon, ClockIcon, InformationIcon, YeyIcon } from '@/components/icons'
 import TransactionError from '@/components/TransactionError'
 import TransactionProcessing from '@/components/TransactionProcessing'
 import TransactionSuccess from '@/components/TransactionSuccess'
@@ -11,26 +11,27 @@ import { AppConstant } from '@/constants'
 import { useUserData } from '@/hooks/use-user-data'
 import useCampaign from '@/hooks/useCampaign'
 import useFirebaseAnalytics from '@/hooks/useFirebaseAnalytics'
-import { EventType } from '@/models/campaign.model'
+import { CampaignCategoryEnum, EventType } from '@/models/campaign.model'
 import { campaignService } from '@/services/campaign-service'
 import { useCampaignStore } from '@/stores/campaign-store'
 import { useUserStore } from '@/stores/user-store'
-import { retryUntilCampaignChanged } from '@/utils/common.utils'
+import { getCampaignOptionId, retryUntilCampaignChanged } from '@/utils/common.utils'
 import { convertLargeNumber } from '@/utils/format.utils'
 import { isNil } from 'lodash'
-import React, { FC, Fragment, useMemo, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import React, { FC, Fragment, useEffect, useMemo, useRef, useState } from 'react'
+import { Animated, Pressable, StyleSheet, TouchableOpacity, View } from 'react-native'
 import BuyTicket from './BuyTicket'
 import FreeTicket from './FreeTicket'
 
-const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) => {
+const CampaignCard: FC<CampaignCardProps> = ({ selectedCategory, campaignEvent, onActiveRules }) => {
   const analytics = useFirebaseAnalytics()
-  const { userProfile } = useUserStore()
+  const { userProfile, setIsOpenFreeTicketDialog } = useUserStore()
   const { refreshWalletBalancesData } = useUserData()
   const [betAction, setBetAction] = useState<'yes' | 'no' | undefined>()
   const { handlePostBuyFreeTicket, handleBuyTicketTransaction } = useCampaign()
   const [actionStatus, setActionStatus] = useState<ActionStatusEnum | undefined>(undefined)
-  const { currentCampaign } = useCampaignStore()
+  const { currentCampaign, giftCampaign } = useCampaignStore()
+  const floatAnim = useRef(new Animated.Value(0)).current
 
   const {
     betYesPercent,
@@ -40,15 +41,25 @@ const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) =
     startTime,
     currentTime,
     endTime,
-    totalBetInfo,
     totalTicketsBetYes,
     totalTicketsBetNo,
+    totalUserBetYes,
+    totalUserBetNo,
   } = useMemo(() => {
-    const betYesInfo = campaignEvent?.options.find((item) => item.value === 'yes')?.userInfos || []
-    const betNoInfo = campaignEvent?.options.find((item) => item.value === 'no')?.userInfos || []
+    const betYesInfo =
+      campaignEvent?.options.find((item) => item.value === 'yes' || item.value === true)?.userInfos || []
+    const betNoInfo =
+      campaignEvent?.options.find((item) => item.value === 'no' || item.value === false)?.userInfos || []
 
-    const totalTicketsBetYes = campaignEvent?.options.find((item) => item.value === 'yes')?.totalTickets || 0
-    const totalTicketsBetNo = campaignEvent?.options.find((item) => item.value === 'no')?.totalTickets || 0
+    const totalUserBetYes =
+      campaignEvent?.options.find((item) => item.value === 'yes' || item.value === true)?.totalJoinedUsers || 0
+    const totalUserBetNo =
+      campaignEvent?.options.find((item) => item.value === 'no' || item.value === false)?.totalJoinedUsers || 0
+
+    const totalTicketsBetYes =
+      campaignEvent?.options.find((item) => item.value === 'yes' || item.value === true)?.totalTickets || 0
+    const totalTicketsBetNo =
+      campaignEvent?.options.find((item) => item.value === 'no' || item.value === false)?.totalTickets || 0
 
     const totalBet = totalTicketsBetYes + totalTicketsBetNo
 
@@ -68,6 +79,8 @@ const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) =
         totalBetInfo: [],
         totalTicketsBetYes: 0,
         totalTicketsBetNo: 0,
+        totalUserBetYes: 0,
+        totalUserBetNo: 0,
       }
     }
 
@@ -85,6 +98,8 @@ const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) =
       totalTicketsBetYes,
       totalTicketsBetNo,
       totalBetInfo: [...betYesInfo, ...betNoInfo],
+      totalUserBetYes,
+      totalUserBetNo,
     }
   }, [campaignEvent])
 
@@ -98,8 +113,8 @@ const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) =
   }, [userProfile])
 
   const hasEverBet = useMemo(() => {
-    const betYesOptionId = campaignEvent.options.find((item) => item.value === 'yes')?.id
-    const betNoOptionId = campaignEvent.options.find((item) => item.value === 'no')?.id
+    const betYesOptionId = campaignEvent.options.find((item) => item.value === 'yes' || item.value === true)?.id
+    const betNoOptionId = campaignEvent.options.find((item) => item.value === 'no' || item.value === false)?.id
 
     if (campaignEvent.userContext.ticket.some((item) => item.optionId === betYesOptionId)) {
       return 'yes'
@@ -122,7 +137,7 @@ const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) =
     analytics.logCampaignAction(analyticData, 'ticket_claim_free')
 
     try {
-      const optionId = campaignEvent.options.find((item) => item.value === betAction)?.id || ''
+      const optionId = getCampaignOptionId(betAction, campaignEvent.options)
 
       if (!optionId) return
       const data = {
@@ -138,7 +153,7 @@ const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) =
         analytics.logCampaignAction({ ...analyticData, success: true }, 'ticket_claim_success')
         try {
           await retryUntilCampaignChanged(
-            () => campaignService.getCurrentCampaignService(),
+            () => campaignService.getCurrentCampaignService(selectedCategory),
             campaignEvent?.id,
             AppConstant.RETRY_CAMPAIGN_DATA.delay,
             AppConstant.RETRY_CAMPAIGN_DATA.maxRetries,
@@ -181,7 +196,7 @@ const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) =
 
     analytics.logCampaignAction(analyticData, 'ticket_purchase_initiated')
     try {
-      const optionId = campaignEvent.options.find((item) => item.value === betAction)?.id || ''
+      const optionId = getCampaignOptionId(betAction, campaignEvent.options)
 
       if (!optionId) return
       const data = {
@@ -204,7 +219,7 @@ const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) =
 
         try {
           await retryUntilCampaignChanged(
-            () => campaignService.getCurrentCampaignService(),
+            () => campaignService.getCurrentCampaignService(selectedCategory),
             campaignEvent?.id,
             AppConstant.RETRY_CAMPAIGN_DATA.delay,
             AppConstant.RETRY_CAMPAIGN_DATA.maxRetries,
@@ -238,16 +253,54 @@ const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) =
     }
   }
 
+  useEffect(() => {
+    // Float animation
+    Animated.loop(
+      Animated.sequence([
+        Animated.timing(floatAnim, {
+          toValue: -5,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+        Animated.timing(floatAnim, {
+          toValue: 0,
+          duration: 1000,
+          useNativeDriver: true,
+        }),
+      ]),
+    ).start()
+  }, [])
+
   return (
     <>
       <View style={styles.container}>
         {campaignEvent?.reward?.token ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-            <AppImage source={UsdcLogo} style={{ width: 16, height: 16 }} />
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <AppImage source={UsdcLogo} style={{ width: 16, height: 16 }} />
 
-            <AppText style={{ fontSize: 14, fontFamily: 'Rubik_400Regular', color: '#A7A7A8' }}>
-              {`Extra $${campaignEvent.reward.token || 0} for Winners`}
-            </AppText>
+              <AppText style={{ fontSize: 14, fontFamily: 'Rubik_400Regular', color: '#A7A7A8' }}>
+                {`Extra $${campaignEvent.reward.token || 0} for Winners`}
+              </AppText>
+            </View>
+
+            {giftCampaign?.[0] && giftCampaign?.[0].campaignEventId === campaignEvent.id ? (
+              <TouchableOpacity onPress={() => setIsOpenFreeTicketDialog(true)}>
+                <Animated.View
+                  style={[
+                    {
+                      transform: [{ translateY: floatAnim }],
+                      width: 28,
+                      height: 28,
+                    },
+                  ]}
+                >
+                  <AppImage style={{ width: 28, height: 28 }} source={GiftImage} />
+                </Animated.View>
+              </TouchableOpacity>
+            ) : (
+              <Fragment />
+            )}
           </View>
         ) : (
           <Fragment />
@@ -297,23 +350,51 @@ const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) =
               }}
               disabled={hasEverBet === 'no' || startTime > currentTime || currentTime > endTime}
             />
-            {startTime > currentTime ? (
+            {/* {startTime > currentTime ? (
               <Fragment />
             ) : (
               <View style={styles.voteInfo}>
-                <AppText style={styles.votedText}>{`${totalTicketsBetYes} Tickets`}</AppText>
+                <AppText
+                  style={styles.votedText}
+                >{`${totalTicketsBetYes} ${totalTicketsBetYes > 1 ? 'Tickets' : 'Ticket'} `}</AppText>
                 <AppText style={styles.yesText}>Yes</AppText>
-                <View style={styles.emptyRow}>
-                  {betYesInfo.map((item, index) => (
-                    <AppImage
-                      key={index}
-                      source={item.avatarUrl}
-                      style={[styles.avatarSmall, { marginLeft: index === 0 ? 0 : -6 }]}
-                    />
-                  ))}
-                </View>
+
+                {betYesInfo && betYesInfo.length > 0 ? (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 3,
+                      backgroundColor: '#3D3C3C',
+                      padding: 2,
+                      borderRadius: 12,
+                    }}
+                  >
+                    <View style={styles.emptyRow}>
+                      {betYesInfo.map((item, index) => (
+                        <AppImage
+                          key={index}
+                          source={item.avatarUrl}
+                          style={[styles.avatarSmall, { marginLeft: index === 0 ? 0 : -6 }]}
+                        />
+                      ))}
+                    </View>
+
+                    {totalUserBetYes > 3 ? (
+                      <AppText
+                        style={{ fontSize: 12, fontFamily: 'Rubik_400Regular', color: '#A7A7A8', lineHeight: 16 }}
+                      >
+                        +{totalUserBetYes - 3}
+                      </AppText>
+                    ) : (
+                      <Fragment />
+                    )}
+                  </View>
+                ) : (
+                  <Fragment />
+                )}
               </View>
-            )}
+            )} */}
           </View>
 
           <View style={styles.voteOption}>
@@ -325,44 +406,58 @@ const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) =
               }}
               disabled={hasEverBet === 'yes' || startTime > currentTime || currentTime > endTime}
             />
-            {startTime > currentTime ? (
+            {/* {startTime > currentTime ? (
               <Fragment />
             ) : (
               <View style={styles.voteInfo}>
-                <AppText style={styles.votedText}>{`${totalTicketsBetNo} Tickets`}</AppText>
+                <AppText
+                  style={styles.votedText}
+                >{`${totalTicketsBetNo} ${totalTicketsBetNo > 1 ? 'Tickets' : 'Ticket'}`}</AppText>
                 <AppText style={styles.noText}>No</AppText>
-                <View style={styles.emptyRow}>
-                  {betNoInfo.map((item, index) => (
-                    <AppImage
-                      key={index}
-                      source={item.avatarUrl}
-                      style={[styles.avatarSmall, { marginLeft: index === 0 ? 0 : -6 }]}
-                    />
-                  ))}
-                </View>
+
+                {betNoInfo && betNoInfo.length > 0 ? (
+                  <View
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 3,
+                      backgroundColor: '#3D3C3C',
+                      padding: 2,
+                      borderRadius: 12,
+                    }}
+                  >
+                    <View style={styles.emptyRow}>
+                      {betNoInfo.map((item, index) => (
+                        <AppImage
+                          key={index}
+                          source={item.avatarUrl}
+                          style={[styles.avatarSmall, { marginLeft: index === 0 ? 0 : -6 }]}
+                        />
+                      ))}
+                    </View>
+
+                    {totalUserBetNo > 3 ? (
+                      <AppText
+                        style={{ fontSize: 12, fontFamily: 'Rubik_400Regular', color: '#A7A7A8', lineHeight: 16 }}
+                      >
+                        +{totalUserBetNo - 3}
+                      </AppText>
+                    ) : (
+                      <Fragment />
+                    )}
+                  </View>
+                ) : (
+                  <Fragment />
+                )}
               </View>
-            )}
+            )} */}
           </View>
         </View>
-
-        {campaignEvent.userContext.remainingFreeTickets > 0 && (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <ReferralIcon width={20} height={20} color="#FAFAFC" />
-            <AppText
-              style={{
-                fontSize: 12,
-                fontFamily: 'Rubik_400Regular',
-              }}
-            >
-              {`You have ${campaignEvent.userContext.remainingFreeTickets} free tickets available. Predict now!`}
-            </AppText>
-          </View>
-        )}
 
         <View style={styles.footerContainer}>
           <View style={styles.participantsBadge}>
             <YeyIcon width={18} height={18} color="#A7A7A8" />
-            <AppText style={styles.participantsCount}>+{totalBetInfo?.length || 0}</AppText>
+            <AppText style={styles.participantsCount}>+{totalUserBetYes + totalUserBetNo || 0}</AppText>
           </View>
 
           <View style={styles.metaInfo}>
@@ -444,6 +539,7 @@ const CampaignCard: FC<CampaignCardProps> = ({ campaignEvent, onActiveRules }) =
 export default CampaignCard
 
 interface CampaignCardProps {
+  selectedCategory: CampaignCategoryEnum
   campaignEvent: EventType
   onActiveRules: (rules: string) => void
 }
@@ -579,7 +675,7 @@ const styles = StyleSheet.create({
     height: 14,
     borderRadius: 1000,
     borderWidth: 1,
-    borderColor: '#1C1C1C',
+    borderColor: '#3D3C3C',
   },
   footerContainer: {
     flexDirection: 'row',

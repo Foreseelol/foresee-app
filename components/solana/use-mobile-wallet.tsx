@@ -1,5 +1,5 @@
-import { transact } from '@solana-mobile/mobile-wallet-adapter-protocol-web3js'
 import { SignInPayload } from '@solana-mobile/mobile-wallet-adapter-protocol'
+import { transact } from '@solana-mobile/mobile-wallet-adapter-protocol-web3js'
 import { Transaction, TransactionSignature, VersionedTransaction } from '@solana/web3.js'
 import { useCallback, useMemo } from 'react'
 import { Account, useAuthorization } from './use-authorization'
@@ -27,7 +27,7 @@ export function useMobileWallet() {
   }, [deauthorizeSessions])
 
   const signAndSendTransaction = useCallback(
-    async (transaction: Transaction | VersionedTransaction, minContextSlot: number): Promise<TransactionSignature> => {
+    async (transaction: Transaction | VersionedTransaction, minContextSlot?: number): Promise<TransactionSignature> => {
       return await transact(async (wallet) => {
         await authorizeSession(wallet)
         const signatures = await wallet.signAndSendTransactions({

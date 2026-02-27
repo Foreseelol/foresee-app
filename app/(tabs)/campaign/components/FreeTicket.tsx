@@ -2,6 +2,7 @@ import { AppButton } from '@/components/app-button'
 import AppInput from '@/components/app-input'
 import { AppText } from '@/components/app-text'
 import { EventType } from '@/models/campaign.model'
+import { getCampaignOptionId } from '@/utils/common.utils'
 import { formatNumber } from '@/utils/format.utils'
 import React, { FC, Fragment, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
@@ -13,10 +14,9 @@ const FreeTicket: FC<FreeTicketProps> = ({ betAction, currentFreeTickets, campai
     const userBuyTickets = Number(quantity)
     const totalVolume =
       campaignEvent.initPrize +
-      campaignEvent.totalTicketsSold * campaignEvent.ticketPrice +
-      userBuyTickets * campaignEvent.ticketPrice
+      (campaignEvent.totalTicketsSold - campaignEvent.currentFreeTicketsClaimed) * campaignEvent.ticketPrice
 
-    const userBetOptionId = campaignEvent.options.find((item) => item.value === betAction)?.id || ''
+    const userBetOptionId = getCampaignOptionId(betAction, campaignEvent.options)
 
     const totalTicketSoldWinning =
       userBuyTickets + (campaignEvent?.options?.find((item) => item.id === userBetOptionId)?.totalTickets || 0)

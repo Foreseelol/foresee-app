@@ -2,8 +2,9 @@ import { AppExternalLink } from '@/components/app-external-link'
 import { AppImage } from '@/components/app-image'
 import { AppText } from '@/components/app-text'
 import { XIcon } from '@/components/icons'
-import { FeedInterface } from '@/models/event.model'
-import React, { FC, useMemo, useState } from 'react'
+import MediaGallery from '@/components/MediaGallery'
+import { FeedAlphaInterface, FeedInterface, MediaEnum } from '@/models/event.model'
+import React, { FC, Fragment, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 
 const MAX_LINES = 5
@@ -36,6 +37,25 @@ const PostInfo: FC<PostInfoProps> = ({ postEvent }) => {
     if (diffSeconds > 0) return `${diffSeconds}s`
 
     return 'now'
+  }, [postEvent])
+
+  const mediaData = useMemo(() => {
+    if (!postEvent.postMedia) return []
+
+    const data = postEvent.postMedia.map((item) => {
+      const videoUrl =
+        item.variants?.reduce((max, current) => {
+          return current.bitRate > max.bitRate ? current : max
+        }).url || ''
+
+      return {
+        type: item.type,
+        uri: item.type === MediaEnum.VIDEO ? videoUrl : item.url,
+        thumbnail: item.previewImageUrl,
+      }
+    })
+
+    return data
   }, [postEvent])
 
   const handleTextLayout = (e: any) => {
@@ -89,6 +109,8 @@ const PostInfo: FC<PostInfoProps> = ({ postEvent }) => {
           </Pressable>
         )}
       </View>
+
+      {postEvent?.postMedia && postEvent.postMedia?.length > 0 ? <MediaGallery media={mediaData} /> : <Fragment />}
     </View>
   )
 }
@@ -96,7 +118,7 @@ const PostInfo: FC<PostInfoProps> = ({ postEvent }) => {
 export default PostInfo
 
 interface PostInfoProps {
-  postEvent: FeedInterface
+  postEvent: FeedInterface | FeedAlphaInterface
 }
 
 const styles = StyleSheet.create({

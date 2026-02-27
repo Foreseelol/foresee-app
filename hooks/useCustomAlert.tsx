@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useToastStore } from '@/stores/toast-store'
 
 interface AlertConfig {
   title: string
@@ -11,11 +11,7 @@ interface AlertConfig {
 }
 
 export const useCustomAlert = () => {
-  const [alertVisible, setAlertVisible] = useState(false)
-  const [alertConfig, setAlertConfig] = useState<AlertConfig>({
-    title: '',
-    type: 'info',
-  })
+  const { alertVisible, alertConfig, setAlertVisible, setAlertConfig } = useToastStore()
 
   const showAlert = (config: AlertConfig) => {
     setAlertConfig(config)

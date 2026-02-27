@@ -1,8 +1,10 @@
 import { AppConstant } from '@/constants'
 import {
+  CampaignCategoryEnum,
   CampaignRankingInterface,
   CampaignTicketsInterface,
   CurrentCampaignInterface,
+  GiftCampaignInterface,
   PostBuyFreeTicket,
 } from '@/models/campaign.model'
 import { useCampaignStore } from '@/stores/campaign-store'
@@ -10,10 +12,16 @@ import { CommonUtils } from '@/utils/common.utils'
 import { createDappServices } from './config'
 
 export class CampaignService {
-  async getCurrentCampaignService(): Promise<CurrentCampaignInterface | null> {
+  async getCurrentCampaignService(category: CampaignCategoryEnum): Promise<CurrentCampaignInterface | null> {
     const { setCurrentCampaign } = useCampaignStore.getState()
     try {
-      const response = await createDappServices().get('/campaign/current')
+      let params = {}
+
+      if (category !== CampaignCategoryEnum.All) {
+        params = { ...params, categories: category }
+      }
+
+      const response = await createDappServices().get('/campaign/current', params)
 
       const responseData: CurrentCampaignInterface =
         CommonUtils.getDappServicesResponseData(response) || ({} as CurrentCampaignInterface)
@@ -141,6 +149,27 @@ export class CampaignService {
       }
       return false
     } catch (error) {
+      throw error
+    }
+  }
+
+  async getGiftCampaignService(campaignEventId?: string): Promise<GiftCampaignInterface[] | null> {
+    const { setGiftCampaign } = useCampaignStore.getState()
+    try {
+      const response = await createDappServices().get(`/campaign/gift`, { campaignEventId })
+
+      const responseData: GiftCampaignInterface[] =
+        CommonUtils.getDappServicesResponseData(response) || ([] as GiftCampaignInterface[])
+
+      if (responseData) {
+        setGiftCampaign(responseData)
+        return responseData
+      }
+
+      setGiftCampaign(null)
+      return null
+    } catch (error) {
+      setGiftCampaign(null)
       throw error
     }
   }

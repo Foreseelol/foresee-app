@@ -1,4 +1,3 @@
-import { UsdcLogo } from '@/assets/images'
 import { AppButton } from '@/components/app-button'
 import AppDialog from '@/components/app-dialog'
 import { AppImage } from '@/components/app-image'
@@ -9,12 +8,16 @@ import TransactionSuccess from '@/components/TransactionSuccess'
 import { useUserData } from '@/hooks/use-user-data'
 import useFirebaseAnalytics from '@/hooks/useFirebaseAnalytics'
 import useWithdraw from '@/hooks/useWithdraw'
+import { SupportedTokenEnum } from '@/models/common.model'
 import { useUserStore } from '@/stores/user-store'
 import { formatNumber } from '@/utils/format.utils'
 import React, { FC, Fragment, useEffect, useMemo, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
+import ActionBalance from './ActionBalance'
 import AmountInput from './AmountInput'
 import ConfirmWithdraw from './ConfirmWithdraw'
+import SelectToken from './SelectToken'
+import { getLogoToken } from './WalletBalance'
 
 const WithdrawDialog: FC<WithdrawDialogProps> = ({ isOpen, onClose }) => {
   const analytics = useFirebaseAnalytics()
@@ -28,10 +31,11 @@ const WithdrawDialog: FC<WithdrawDialogProps> = ({ isOpen, onClose }) => {
   const [isWithdrawToken, setIsWithdrawToken] = useState(false)
   const [withdrawStatus, setWithdrawStatus] = useState(WithdrawStatusEnum.ENTRY_DATA)
   const [shouldAutoFocus, setShouldAutoFocus] = useState(false)
+  const [selectedTokenWithdraw, setSelectedTokenWithdraw] = useState<SupportedTokenEnum | undefined>(undefined)
 
-  const usdcBalance = useMemo(() => {
-    return walletBalances?.balances?.find((item) => item.assetSymbol === 'USDC')
-  }, [walletBalances])
+  const balance = useMemo(() => {
+    return walletBalances?.balances?.find((item) => item.assetSymbol === selectedTokenWithdraw)
+  }, [walletBalances, selectedTokenWithdraw])
 
   const walletAddress = useMemo(() => {
     return userProfile?.walletAddresses.find((item) => item.chain === 'solana')?.address || ''
@@ -41,15 +45,16 @@ const WithdrawDialog: FC<WithdrawDialogProps> = ({ isOpen, onClose }) => {
     setWithdrawStatus(WithdrawStatusEnum.PROCESSING)
     const analyticData = {
       amount: withdrawAmount,
-      currency: 'USDC',
+      currency: selectedTokenWithdraw,
     }
     analytics.logUserProfileAction(analyticData, 'profile_withdraw_initiated')
 
     try {
-      const withdrawAmountDecimal = withdrawAmount * Math.pow(10, usdcBalance?.decimals || 6)
-      const tokenAddress = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
-
-      const res = await handleWithdraw(walletAddress, receiverAddress, withdrawAmountDecimal, tokenAddress)
+      if (!balance) {
+        throw new Error(`Not found ${selectedTokenWithdraw} balance`)
+      }
+      const withdrawAmountDecimal = withdrawAmount * Math.pow(10, balance.decimals || 6)
+      const res = await handleWithdraw(walletAddress, receiverAddress, withdrawAmountDecimal, balance.tokenAddress)
 
       if (res?.messageError) {
         setWithdrawStatus(WithdrawStatusEnum.ERROR)
@@ -75,6 +80,7 @@ const WithdrawDialog: FC<WithdrawDialogProps> = ({ isOpen, onClose }) => {
   }
 
   const handleClose = async () => {
+    setSelectedTokenWithdraw(undefined)
     setIsWithdrawToken(false)
     setWithdrawStatus(WithdrawStatusEnum.ENTRY_DATA)
     setWithdrawAmount(0)
@@ -95,85 +101,87 @@ const WithdrawDialog: FC<WithdrawDialogProps> = ({ isOpen, onClose }) => {
     }
   }, [isOpen, withdrawStatus])
 
+  useEffect(() => {
+    if (userProfile?.linkedWallet?.walletAddress) {
+      setReceiverAddress(userProfile?.linkedWallet?.walletAddress)
+    }
+  }, [userProfile])
+
   return (
     <AppDialog isOpen={isOpen} onClose={handleClose} isShowClose={withdrawStatus !== WithdrawStatusEnum.PROCESSING}>
-      {withdrawStatus === WithdrawStatusEnum.ENTRY_DATA ? (
-        <View style={[styles.container, { gap: isWithdrawToken ? 32 : 18 }]}>
-          <View style={styles.headerSection}>
-            <AppText style={styles.headerTitle}>Withdraw</AppText>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-              <AppText
-                style={styles.balanceText}
-              >{`Cash Balance: $${formatNumber(usdcBalance?.totalBalance || 0)}`}</AppText>
-              <AppImage source={UsdcLogo} style={{ width: 14, height: 14 }} />
-            </View>
-          </View>
-
-          {/* {isWithdrawToken ? ( */}
-          <>
-            <View style={{ gap: 12, alignItems: 'center' }}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-                <AmountInput
-                  value={withdrawAmount}
-                  onChangeValue={(value) => setWithdrawAmount(Number(value))}
-                  autoFocus={shouldAutoFocus}
-                />
-                <AppText
-                  style={{
-                    color: '#FFFFFF',
-                    fontSize: 40,
-                    textAlign: 'center',
-                    fontFamily: 'Rubik_700Bold',
-                    lineHeight: 48,
-                  }}
-                >
-                  USDC
-                </AppText>
-              </View>
-              {usdcBalance?.totalBalance && withdrawAmount > usdcBalance?.totalBalance ? (
-                <AppText style={{ fontSize: 12, fontFamily: 'Rubik_400Regular', color: '#C71414' }}>
-                  Insufficient balance
-                </AppText>
-              ) : (
-                <Fragment />
-              )}
-            </View>
-            <AppButton
-              disabled={!usdcBalance?.totalBalance || withdrawAmount > usdcBalance?.totalBalance || !withdrawAmount}
-              title="Continue"
-              onPress={() => setWithdrawStatus(WithdrawStatusEnum.CONFIRM)}
-            />
-          </>
-          {/* ) : (
-            <Pressable style={styles.cryptoOption} onPress={() => setIsWithdrawToken(true)}>
-              <View style={styles.cryptoOptionContent}>
-                <LightningIcon width={24} height={24} color="#FAFAFC" />
-                <View>
-                  <AppText style={styles.cryptoTitle}>Crypto</AppText>
-                  <View style={styles.usdcRow}>
-                    <AppText style={styles.description}>Supported asset:</AppText>
-                    <AppImage source={UsdcLogo} style={styles.usdcLogo} />
-                    <AppText style={styles.description}>USDT</AppText>
-                  </View>
+      {!selectedTokenWithdraw ? (
+        <SelectToken onSelectedToken={(value) => setSelectedTokenWithdraw(value)} action="withdraw" />
+      ) : (
+        <>
+          {withdrawStatus === WithdrawStatusEnum.ENTRY_DATA ? (
+            <View style={[styles.container, { gap: isWithdrawToken ? 32 : 18 }]}>
+              <View style={styles.headerSection}>
+                <AppText style={styles.headerTitle}>Withdraw</AppText>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
+                  <AppText
+                    style={styles.balanceText}
+                  >{`Cash Balance: $${formatNumber(balance?.totalBalance || 0)}`}</AppText>
+                  <AppImage source={getLogoToken(selectedTokenWithdraw)} style={{ width: 14, height: 14 }} />
                 </View>
               </View>
-            </Pressable>
-          )} */}
-        </View>
-      ) : withdrawStatus === WithdrawStatusEnum.CONFIRM ? (
-        <ConfirmWithdraw
-          onBack={() => setWithdrawStatus(WithdrawStatusEnum.ENTRY_DATA)}
-          withdrawAmount={withdrawAmount}
-          receiverAddress={receiverAddress}
-          onChangeReceiverAddress={(value) => setReceiverAddress(value)}
-          onApprove={handleWithdrawBalance}
-        />
-      ) : withdrawStatus === WithdrawStatusEnum.PROCESSING ? (
-        <TransactionProcessing />
-      ) : withdrawStatus === WithdrawStatusEnum.SUCCESS ? (
-        <TransactionSuccess />
-      ) : (
-        <TransactionError />
+
+              <>
+                <View style={{ gap: 12, alignItems: 'center' }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                    <AmountInput
+                      value={withdrawAmount}
+                      onChangeValue={(value) => setWithdrawAmount(Number(value))}
+                      autoFocus={shouldAutoFocus}
+                    />
+                    <AppText
+                      style={{
+                        color: '#FFFFFF',
+                        fontSize: 40,
+                        textAlign: 'center',
+                        fontFamily: 'Rubik_700Bold',
+                        lineHeight: 48,
+                      }}
+                    >
+                      {selectedTokenWithdraw}
+                    </AppText>
+                  </View>
+                  {balance?.totalBalance && withdrawAmount > balance?.totalBalance ? (
+                    <AppText style={{ fontSize: 12, fontFamily: 'Rubik_400Regular', color: '#C71414' }}>
+                      Insufficient balance
+                    </AppText>
+                  ) : (
+                    <Fragment />
+                  )}
+                </View>
+
+                <ActionBalance
+                  token={selectedTokenWithdraw}
+                  balance={balance?.totalBalance || 0}
+                  onAction={(value) => setWithdrawAmount(value)}
+                />
+                <AppButton
+                  disabled={!balance?.totalBalance || withdrawAmount > balance?.totalBalance || !withdrawAmount}
+                  title="Continue"
+                  onPress={() => setWithdrawStatus(WithdrawStatusEnum.CONFIRM)}
+                />
+              </>
+            </View>
+          ) : withdrawStatus === WithdrawStatusEnum.CONFIRM ? (
+            <ConfirmWithdraw
+              onBack={() => setWithdrawStatus(WithdrawStatusEnum.ENTRY_DATA)}
+              withdrawAmount={withdrawAmount}
+              receiverAddress={receiverAddress}
+              onChangeReceiverAddress={(value) => setReceiverAddress(value)}
+              onApprove={handleWithdrawBalance}
+            />
+          ) : withdrawStatus === WithdrawStatusEnum.PROCESSING ? (
+            <TransactionProcessing />
+          ) : withdrawStatus === WithdrawStatusEnum.SUCCESS ? (
+            <TransactionSuccess />
+          ) : (
+            <TransactionError />
+          )}
+        </>
       )}
     </AppDialog>
   )

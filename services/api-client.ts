@@ -1,5 +1,5 @@
 // api-client.ts (RECOMMENDED)
-import { UserProfile, UserStats } from '@/stores/user-store'
+import { AssetsInterface, UserProfile, UserStats } from '@/stores/user-store'
 
 import { ApiResponse } from 'apisauce'
 import { createDappServices } from './config'
@@ -62,6 +62,12 @@ class APIClient {
 
   async deactivateCurrentUser(): Promise<{ message: string }> {
     const response = await createDappServices().delete('/users/me')
+
+    return this.handleResponse(response)
+  }
+
+  async getListAssets(): Promise<{ statusCode: number; data: AssetsInterface[] }> {
+    const response = await createDappServices().get('/swap/asset')
 
     return this.handleResponse(response)
   }

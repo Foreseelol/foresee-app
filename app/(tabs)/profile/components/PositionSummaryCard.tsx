@@ -57,7 +57,7 @@ const PositionSummaryCard: FC<PositionSummaryCardProps> = ({ dataCard, onSell, o
           {Math.abs(profitLoss.pnlPercent).toFixed(2)}%)
         </AppText>
 
-        {!dataCard.isClosed ? (
+        {!dataCard.isClosed && !dataCard.isSettled && !dataCard.isClaimable ? (
           <AppButton
             title="Sell"
             style={styles.sellButton}

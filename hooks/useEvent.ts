@@ -3,6 +3,7 @@ import { eventService } from '@/services/event-service'
 import { getConnection } from '@/utils/common.utils'
 import { useEmbeddedSolanaWallet } from '@privy-io/expo'
 import { PublicKey, VersionedTransaction } from '@solana/web3.js'
+import { isNil } from 'lodash'
 
 const useEvent = () => {
   const { wallets } = useEmbeddedSolanaWallet()
@@ -19,6 +20,8 @@ const useEvent = () => {
           messageError: 'Something went wrong!',
         }
 
+      const walletProvider = await wallet.getProvider()
+
       const res = await eventService.postCreateOrderService(data)
 
       if (res.messageError || !res.data)
@@ -29,52 +32,52 @@ const useEvent = () => {
 
       const transferFeeTxSerialized = res.data.transferFeeSystemTx
 
-      const transferFeeTx = VersionedTransaction.deserialize(
-        new Uint8Array(Buffer.from(transferFeeTxSerialized, 'base64')),
-      )
+      if (!isNil(transferFeeTxSerialized)) {
+        const transferFeeTx = VersionedTransaction.deserialize(
+          new Uint8Array(Buffer.from(transferFeeTxSerialized, 'base64')),
+        )
+
+        const serializedMessage = Buffer.from(transferFeeTx.message.serialize())
+
+        const { signature: serializedUserSignature } = await walletProvider.request({
+          method: 'signMessage',
+          params: {
+            message: serializedMessage.toString(),
+          },
+        })
+
+        transferFeeTx.addSignature(
+          new PublicKey(walletAddress),
+          new Uint8Array(Buffer.from(serializedUserSignature, 'base64')),
+        )
+        const finalTxSerialized = Buffer.from(transferFeeTx.serialize())
+
+        const finalTransferFeeTx = VersionedTransaction.deserialize(new Uint8Array(finalTxSerialized))
+
+        const finalTransferFeeTxRes = await walletProvider.request({
+          method: 'signAndSendTransaction',
+          params: {
+            transaction: finalTransferFeeTx,
+            connection: connection,
+            options: {
+              preflightCommitment: 'confirmed',
+            },
+          },
+        })
+
+        if (!finalTransferFeeTxRes.signature) {
+          return {
+            txHash: '',
+            messageError: 'Something went wrong!',
+          }
+        }
+      }
 
       const createOrderTxSerialized = res.data.createOrderTx
 
       const createOrderTx = VersionedTransaction.deserialize(
         new Uint8Array(Buffer.from(createOrderTxSerialized, 'base64')),
       )
-
-      const serializedMessage = Buffer.from(transferFeeTx.message.serialize())
-
-      const walletProvider = await wallet.getProvider()
-
-      const { signature: serializedUserSignature } = await walletProvider.request({
-        method: 'signMessage',
-        params: {
-          message: serializedMessage.toString(),
-        },
-      })
-
-      transferFeeTx.addSignature(
-        new PublicKey(walletAddress),
-        new Uint8Array(Buffer.from(serializedUserSignature, 'base64')),
-      )
-      const finalTxSerialized = Buffer.from(transferFeeTx.serialize())
-
-      const finalTransferFeeTx = VersionedTransaction.deserialize(new Uint8Array(finalTxSerialized))
-
-      const finalTransferFeeTxRes = await walletProvider.request({
-        method: 'signAndSendTransaction',
-        params: {
-          transaction: finalTransferFeeTx,
-          connection: connection,
-          options: {
-            preflightCommitment: 'confirmed',
-          },
-        },
-      })
-
-      if (!finalTransferFeeTxRes.signature) {
-        return {
-          txHash: '',
-          messageError: 'Something went wrong!',
-        }
-      }
 
       const createOrderTxRes = await walletProvider.request({
         method: 'signAndSendTransaction',

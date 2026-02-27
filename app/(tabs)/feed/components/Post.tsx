@@ -1,45 +1,40 @@
 import { AppButton } from '@/components/app-button'
-import AppDialog from '@/components/app-dialog'
 import { AppImage } from '@/components/app-image'
-import AppInput from '@/components/app-input'
 import { AppText } from '@/components/app-text'
-import { AddCircleIcon } from '@/components/icons'
-import TransactionError from '@/components/TransactionError'
-import TransactionProcessing from '@/components/TransactionProcessing'
-import TransactionSuccess from '@/components/TransactionSuccess'
-import { AppConstant } from '@/constants'
+import { JUPUSD_ASSET_ID } from '@/constants/app.const'
+import { ASSET_CONFIG } from '@/constants/trading.const'
 import { useUserData } from '@/hooks/use-user-data'
 import useEvent from '@/hooks/useEvent'
 import useFirebaseAnalytics from '@/hooks/useFirebaseAnalytics'
+import { useOrderBookCalculation } from '@/hooks/useOrderBookCalculation'
 import { PositionSummaryTabsEnum } from '@/models/common.model'
-import { FeedInterface } from '@/models/event.model'
+import { FeedInterface, JupiterOrderBookData } from '@/models/event.model'
 import { eventService } from '@/services/event-service'
 import { useEventStore } from '@/stores/event-store'
 import { useUserStore } from '@/stores/user-store'
 import { retryUntilFeedUpdated } from '@/utils/common.utils'
-import { formatNumber } from '@/utils/format.utils'
 import { router } from 'expo-router'
 import { isNil } from 'lodash'
 import React, { FC, Fragment, useEffect, useMemo, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
-import BestHeaderDialog from './BestHeaderDialog'
+import { StyleSheet, View } from 'react-native'
 import BestProgress from './BestProgress'
+import BetDialog from './BetDialog'
 import EventCardFooter from './EventCardFooter'
 import PostInfo from './PostInfo'
 
 const Post: FC<PostProps> = ({ postEvent }) => {
   const analytics = useFirebaseAnalytics()
 
-  const { setListFeeds, listFeeds } = useEventStore()
   const { handleCreateOrderEvent } = useEvent()
+  const { setSelectedPositionTab } = useUserStore()
   const { refreshWalletBalancesData, userProfile } = useUserData()
-  const { walletBalances, setIsOpenDepositDialog, setSelectedPositionTab } = useUserStore()
+  const { setListFeeds, listFeeds, tradingActive, minimumBetAmount } = useEventStore()
 
-  const [betAmount, setBetAmount] = useState(String(AppConstant.MINIMUM_BET))
+  const [betAmount, setBetAmount] = useState(String(minimumBetAmount))
   const [betStatus, setBetStatus] = useState<ActionStatusEnum | undefined>(undefined)
   const [betAction, setBetAction] = useState<'yes' | 'no' | undefined>()
-  const [warningMessage, setWarningMessage] = useState('')
   const [messageError, setMessageError] = useState('')
+  const [jupiterOrderBook, setJupiterOrderBook] = useState<JupiterOrderBookData | null>(null)
 
   const relatedMarkets = useMemo(() => {
     return postEvent.relatedMarkets[0]
@@ -48,18 +43,6 @@ const Post: FC<PostProps> = ({ postEvent }) => {
   const walletAddress = useMemo(() => {
     return userProfile?.walletAddresses.find((item) => item.chain === 'solana')?.address || ''
   }, [userProfile])
-
-  const usdcBalance = useMemo(() => {
-    return walletBalances?.balances?.find((item) => item.assetSymbol === 'USDC')?.totalBalance || 0
-  }, [walletBalances])
-
-  const toWinAmount = useMemo(() => {
-    const yesVolume = Number(relatedMarkets.volumeYes) || 0
-    const noVolume = Number(relatedMarkets.volumeNo) || 0
-    const currentBetAmount = Number(betAmount) || 0
-
-    return (currentBetAmount + yesVolume + noVolume) / (yesVolume + currentBetAmount)
-  }, [betAmount, relatedMarkets])
 
   const { betYesPercent, betNoPercent, startTime, currentTime, totalBetInfo, closeTime } = useMemo(() => {
     const totalBetInfo = [...relatedMarkets.topYesUsers, ...relatedMarkets.topNoUsers]
@@ -98,12 +81,18 @@ const Post: FC<PostProps> = ({ postEvent }) => {
     }
   }, [relatedMarkets])
 
+  const { toWinAmount, chance, pricePerShare, shares, totalCost, refund, fee } = useOrderBookCalculation(
+    jupiterOrderBook,
+    betAmount,
+    betAction,
+  )
+
   const handleBet = async () => {
     if (!walletAddress) return
     const analyticData = {
       amount: Number(betAmount),
       bet_side: betAction,
-      currency: 'USDC',
+      currency: ASSET_CONFIG.USDC.symbol,
       event_id: relatedMarkets.jupiterEventId,
       market_id: relatedMarkets.jupiterMarketId,
       feed_id: postEvent.id,
@@ -118,7 +107,8 @@ const Post: FC<PostProps> = ({ postEvent }) => {
         isYes: isYes,
         isBuy: true,
         depositAmount: Math.floor(Number(betAmount) * Math.pow(10, 6)),
-        assetId: '7c0502de-4b44-4bf9-b5b2-008d180bd74d',
+        assetId: JUPUSD_ASSET_ID,
+        eventId: relatedMarkets?.jupiterEventId,
       }
 
       const res = await handleCreateOrderEvent(walletAddress, data)
@@ -141,7 +131,7 @@ const Post: FC<PostProps> = ({ postEvent }) => {
 
       try {
         const updatedFeed = await retryUntilFeedUpdated(
-          () => eventService.getFeedByIdService(postEvent.id),
+          async () => (await eventService.getFeedByIdService(postEvent.id)) as FeedInterface,
           postEvent,
           5000,
         )
@@ -154,7 +144,7 @@ const Post: FC<PostProps> = ({ postEvent }) => {
             return feed
           })
 
-          setListFeeds({ ...listFeeds, feeds: updatedListFeeds })
+          setListFeeds({ ...listFeeds, feeds: updatedListFeeds as FeedInterface[] })
         }
       } catch (retryError: any) {
         console.error('❌ Retry getFeedById failed', retryError)
@@ -178,9 +168,25 @@ const Post: FC<PostProps> = ({ postEvent }) => {
     }
   }
 
+  const handleGetJupiterOrderBook = async () => {
+    try {
+      const orderBook = await eventService.getJupiterOrderBooksService(relatedMarkets.jupiterMarketId)
+
+      if (orderBook) {
+        setJupiterOrderBook(orderBook)
+      } else {
+        setJupiterOrderBook(null)
+      }
+    } catch (error) {
+      console.log('error', error)
+
+      setJupiterOrderBook(null)
+    }
+  }
+
   const handleClose = () => {
     setBetStatus(undefined)
-    setBetAmount(String(AppConstant.MINIMUM_BET))
+    setBetAmount(String(minimumBetAmount))
     setBetAction(undefined)
 
     if (betStatus === ActionStatusEnum.Success) {
@@ -190,26 +196,20 @@ const Post: FC<PostProps> = ({ postEvent }) => {
   }
 
   useEffect(() => {
-    if (Number(betAmount) > usdcBalance) {
-      setWarningMessage('Your wallet is insufficient funds')
-
-      return
-    }
-
-    if (Number(betAmount) < AppConstant.MINIMUM_BET) {
-      setWarningMessage(`Minimum input is $${AppConstant.MINIMUM_BET}`)
-
-      return
-    }
-
-    setWarningMessage('')
-  }, [usdcBalance, betAmount])
-
-  useEffect(() => {
     if (betAction !== undefined) {
       refreshWalletBalancesData()
     }
   }, [betAction])
+
+  useEffect(() => {
+    if (isNil(betAction) || !relatedMarkets.jupiterMarketId) return
+
+    handleGetJupiterOrderBook()
+  }, [betAction, relatedMarkets.jupiterMarketId])
+
+  useEffect(() => {
+    setBetAmount(String(minimumBetAmount))
+  }, [minimumBetAmount])
 
   return (
     <View style={styles.container}>
@@ -235,7 +235,11 @@ const Post: FC<PostProps> = ({ postEvent }) => {
           </Pressable> */}
         </View>
 
-        <AppImage source={relatedMarkets?.eventMetadata?.imageUrl} style={styles.image} />
+        {isNil(postEvent?.postMedia) || postEvent?.postMedia?.length === 0 ? (
+          <AppImage source={relatedMarkets?.eventMetadata?.imageUrl} style={styles.image} />
+        ) : (
+          <Fragment />
+        )}
 
         <BestProgress betYesPercent={betYesPercent} betNoPercent={betNoPercent} />
 
@@ -248,9 +252,12 @@ const Post: FC<PostProps> = ({ postEvent }) => {
                 analytics.logNavigationButtonAction({ button_name: 'Bet Yes Feed' }, 'button_click')
                 setBetAction('yes')
               }}
-              disabled={relatedMarkets.userPositions[0]?.amount > 0 && relatedMarkets.userPositions[0]?.isYes === false}
+              disabled={
+                (relatedMarkets.userPositions[0]?.amount > 0 && relatedMarkets.userPositions[0]?.isYes === false) ||
+                !tradingActive
+              }
             />
-            {startTime > currentTime ? (
+            {/* {startTime > currentTime ? (
               <Fragment />
             ) : (
               <View style={styles.voteInfo}>
@@ -266,7 +273,7 @@ const Post: FC<PostProps> = ({ postEvent }) => {
                   ))}
                 </View>
               </View>
-            )}
+            )} */}
           </View>
 
           <View style={styles.voteOption}>
@@ -276,9 +283,12 @@ const Post: FC<PostProps> = ({ postEvent }) => {
                 analytics.logNavigationButtonAction({ button_name: 'Bet No Feed' }, 'button_click')
                 setBetAction('no')
               }}
-              disabled={relatedMarkets.userPositions[0]?.amount > 0 && relatedMarkets.userPositions[0]?.isYes === true}
+              disabled={
+                (relatedMarkets.userPositions[0]?.amount > 0 && relatedMarkets.userPositions[0]?.isYes === true) ||
+                !tradingActive
+              }
             />
-            {startTime > currentTime ? (
+            {/* {startTime > currentTime ? (
               <Fragment />
             ) : (
               <View style={styles.voteInfo}>
@@ -294,7 +304,7 @@ const Post: FC<PostProps> = ({ postEvent }) => {
                   ))}
                 </View>
               </View>
-            )}
+            )} */}
           </View>
         </View>
 
@@ -306,119 +316,27 @@ const Post: FC<PostProps> = ({ postEvent }) => {
         />
       </View>
 
-      {betAction ? (
-        <AppDialog
+      {betAction && (
+        <BetDialog
+          toWinAmount={toWinAmount || 0}
+          betAmount={betAmount}
           isOpen={!isNil(betAction)}
+          betStatus={betStatus}
+          eventName={relatedMarkets?.eventMetadata.title}
+          sticker={relatedMarkets.question}
+          betAction={betAction}
+          totalBetAmount={relatedMarkets.userPositions[0]?.totalCost}
+          chance={chance}
+          pricePerShare={pricePerShare}
+          shares={shares}
+          totalCost={totalCost}
+          refund={refund}
+          fee={fee}
+          onBet={handleBet}
           onClose={handleClose}
-          isShowClose={betStatus !== ActionStatusEnum.Processing}
-        >
-          <View style={{ gap: 24 }}>
-            {betStatus === ActionStatusEnum.Processing ? (
-              <TransactionProcessing />
-            ) : betStatus === ActionStatusEnum.Success ? (
-              <TransactionSuccess />
-            ) : betStatus === ActionStatusEnum.Error ? (
-              <TransactionError messageError={messageError} />
-            ) : (
-              <>
-                <BestHeaderDialog
-                  eventName={relatedMarkets?.eventMetadata.title}
-                  sticker={relatedMarkets.question}
-                  betAction={betAction}
-                  totalBetAmount={relatedMarkets.userPositions[0]?.totalCost}
-                />
-
-                <View style={styles.inputSection}>
-                  {warningMessage ? <AppText style={styles.messageError}>{warningMessage}</AppText> : <Fragment />}
-                  <AppInput
-                    value={betAmount}
-                    suffix={<AppText style={styles.suffixText}>$</AppText>}
-                    style={styles.input}
-                    keyboardType="numeric"
-                    onChangeText={(value) => setBetAmount(value)}
-                  />
-                  <View style={styles.infoRow}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                      <AppButton
-                        variant="white"
-                        title="+$2"
-                        style={styles.betButton}
-                        onPress={() => {
-                          analytics.logNavigationButtonAction({ button_name: 'Bet 2$' }, 'button_click')
-                          setBetAmount(String(Number(betAmount) + 2))
-                        }}
-                      />
-                      <AppButton
-                        variant="white"
-                        title="+$5"
-                        style={styles.betButton}
-                        onPress={() => {
-                          analytics.logNavigationButtonAction({ button_name: 'Bet 5$' }, 'button_click')
-                          setBetAmount(String(Number(betAmount) + 5))
-                        }}
-                      />
-                      <AppButton
-                        variant="white"
-                        title="+$10"
-                        style={styles.betButton}
-                        onPress={() => {
-                          analytics.logNavigationButtonAction({ button_name: 'Bet 10$' }, 'button_click')
-                          setBetAmount(String(Number(betAmount) + 10))
-                        }}
-                      />
-                      <AppButton
-                        variant="white"
-                        title="Max"
-                        style={styles.betButton}
-                        onPress={() => {
-                          analytics.logNavigationButtonAction({ button_name: 'Bet all balance' }, 'button_click')
-                          setBetAmount(String(usdcBalance))
-                        }}
-                      />
-                    </View>
-                    <AppText style={styles.infoText}>
-                      To win <AppText style={styles.winAmount}>${formatNumber(toWinAmount)}</AppText>
-                    </AppText>
-                  </View>
-
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    <AppText style={{ fontSize: 12, lineHeight: 16, fontFamily: 'Rubik_400Regular', color: '#5B5B5C' }}>
-                      Cash Balance:{' '}
-                      <AppText style={{ fontSize: 12, lineHeight: 16 }}>${formatNumber(usdcBalance || 0)}</AppText>
-                    </AppText>
-                    {usdcBalance === 0 || Number(betAmount) > usdcBalance ? (
-                      <Pressable
-                        onPress={() => setIsOpenDepositDialog(true)}
-                        style={{ width: 20, height: 20, flexDirection: 'row', alignItems: 'center' }}
-                      >
-                        <AddCircleIcon width={16} height={16} color="#FFFFFF" />
-                      </Pressable>
-                    ) : (
-                      <Fragment />
-                    )}
-                  </View>
-                </View>
-
-                <View style={{ alignItems: 'center', gap: 10 }}>
-                  <AppButton
-                    title="Approve"
-                    disabled={
-                      Number(betAmount) > usdcBalance ||
-                      betStatus === ActionStatusEnum.Processing ||
-                      Number(betAmount) < AppConstant.MINIMUM_BET
-                    }
-                    onPress={handleBet}
-                  />
-                  <AppText style={{ fontSize: 12, fontFamily: 'Rubik_400Regular', color: '#747475' }}>
-                    Platform fee: 0.2%
-                  </AppText>
-                </View>
-              </>
-            )}
-          </View>
-        </AppDialog>
-      ) : (
-        <Fragment />
+          onAmountBet={(value) => setBetAmount(value)}
+          errorMessage={messageError}
+        />
       )}
     </View>
   )
@@ -431,7 +349,7 @@ interface PostProps {
   onActiveRules: (rules: string) => void
 }
 
-enum ActionStatusEnum {
+export enum ActionStatusEnum {
   Processing = 'Precessing',
   Success = 'Success',
   Error = 'Error',

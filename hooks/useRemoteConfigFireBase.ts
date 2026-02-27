@@ -77,6 +77,11 @@ export const useRemoteConfigFireBase = () => {
   const getDefaultConfig = (): Record<string, ConfigValue> => {
     return {
       is_maintenance: createConfigValue('false'),
+      jupiter_maintenance_message: createConfigValue(''),
+      min_bet_usd: createConfigValue(''),
+      gas_fee_campaign_event: createConfigValue(''),
+      gas_fee_jupiter: createConfigValue(''),
+      banner_ico: createConfigValue(''),
     }
   }
 
@@ -92,6 +97,11 @@ export const useRemoteConfigFireBase = () => {
 
       await remoteConfig().setDefaults({
         is_maintenance: false,
+        jupiter_maintenance_message: '',
+        min_bet_usd: '',
+        gas_fee_campaign_event: '',
+        gas_fee_jupiter: '',
+        banner_ico: '',
       })
 
       await remoteConfig().setConfigSettings({

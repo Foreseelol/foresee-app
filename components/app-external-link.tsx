@@ -6,7 +6,7 @@ import { openBrowserAsync } from 'expo-web-browser'
 import { Platform } from 'react-native'
 
 export type AppExternalLinkProps = Omit<ComponentProps<typeof Link>, 'href'> & {
-  href: Href & string
+  href: string
 }
 
 export function AppExternalLink({ href, children, style, ...rest }: AppExternalLinkProps) {
@@ -16,7 +16,7 @@ export function AppExternalLink({ href, children, style, ...rest }: AppExternalL
     <Link
       target="_blank"
       {...rest}
-      href={href}
+      href={href as Href}
       onPress={async (event) => {
         if (Platform.OS !== 'web') {
           // Prevent the default behavior of linking to the default browser on native.

@@ -1,34 +1,36 @@
-import { SolanaLinearLogo, UsdcLogo } from '@/assets/images'
+import { SolanaLinearLogo } from '@/assets/images'
 import AppDialog from '@/components/app-dialog'
 import { AppImage } from '@/components/app-image'
 import { AppQrCode } from '@/components/app-qr-code'
 import { AppText } from '@/components/app-text'
-import CustomAlert from '@/components/CustomAlert'
+import { CopyIcon, SolanaIcon } from '@/components/icons'
 import { useUserData } from '@/hooks/use-user-data'
 import { useCustomAlert } from '@/hooks/useCustomAlert'
 import useFirebaseAnalytics from '@/hooks/useFirebaseAnalytics'
+import { SupportedTokenEnum } from '@/models/common.model'
+import { userService } from '@/services/user-service'
 import { useUserStore } from '@/stores/user-store'
 import * as Clipboard from 'expo-clipboard'
 import React, { FC, useEffect, useMemo, useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
+import DepositBySeeker from './DepositBySeeker'
+import SelectToken from './SelectToken'
+import { getLogoToken } from './WalletBalance'
 
 const DepositDialog: FC<DepositDialogProps> = ({ isOpen, onClose }) => {
   const analytics = useFirebaseAnalytics()
 
   const [isDepositToken, setIsDepositToken] = useState(false)
-  const { walletBalances, userProfile } = useUserStore()
+  const { userProfile } = useUserStore()
   const { refreshWalletBalancesData } = useUserData()
-  const { alertVisible, alertConfig, hideAlert, showSuccess } = useCustomAlert()
+  const { showSuccess } = useCustomAlert()
+
+  const [isDepositBySeeker, setIsDepositBySeeker] = useState(false)
+  const [selectedToken, setSelectedToken] = useState<SupportedTokenEnum | undefined>(undefined)
 
   const walletAddress = useMemo(() => {
     return userProfile?.walletAddresses.find((item) => item.chain === 'solana')?.address || ''
   }, [userProfile])
-
-  const usdcBalance = useMemo(() => {
-    if (!walletBalances?.balances) return 0
-
-    return walletBalances?.balances?.find((item) => item.assetSymbol === 'USDC')?.totalBalance || 0
-  }, [walletBalances])
 
   const handleCopyAddress = async () => {
     try {
@@ -45,6 +47,9 @@ const DepositDialog: FC<DepositDialogProps> = ({ isOpen, onClose }) => {
     setIsDepositToken(false)
     onClose()
     refreshWalletBalancesData()
+    userService.fetchCurrentUserStats(true)
+    setIsDepositBySeeker(false)
+    setSelectedToken(undefined)
   }
 
   useEffect(() => {
@@ -56,73 +61,61 @@ const DepositDialog: FC<DepositDialogProps> = ({ isOpen, onClose }) => {
   return (
     <>
       <AppDialog isOpen={isOpen} onClose={handleClose}>
-        {/* {isDepositToken ? ( */}
-        <View style={styles.depositTokenContainer}>
-          <AppImage source={SolanaLinearLogo} style={styles.solanaLogo} />
+        {!selectedToken ? (
+          <SelectToken onSelectedToken={(value) => setSelectedToken(value)} action="deposit" />
+        ) : (
+          <>
+            {isDepositBySeeker ? (
+              <DepositBySeeker selectedTokenDeposit={selectedToken} />
+            ) : (
+              <View style={styles.depositTokenContainer}>
+                <AppImage source={SolanaLinearLogo} style={styles.solanaLogo} />
 
-          <View style={styles.addressSection}>
-            <AppText>Your Solana Address</AppText>
-            <View style={styles.descriptionWrapper}>
-              <View style={styles.usdcRow}>
-                <AppText style={styles.description}>Deposit</AppText>
-                <AppImage source={UsdcLogo} style={styles.usdcLogo} />
-                <AppText style={styles.description}>
-                  USDC{' '}
-                  <AppText style={{ color: '#FFE58F', fontSize: 12, fontFamily: 'Rubik_600SemiBold' }}>ONLY</AppText> to
-                  add to your cash balance
-                </AppText>
-              </View>
-            </View>
-          </View>
-
-          <AppQrCode value={walletAddress} />
-
-          <AppText style={styles.walletAddress}>{walletAddress}</AppText>
-
-          <Pressable
-            style={({ pressed }) => [styles.copyButton, pressed && styles.copyButtonPressed]}
-            onPress={handleCopyAddress}
-          >
-            <AppText style={styles.copyButtonText}>Copy wallet address</AppText>
-          </Pressable>
-        </View>
-        {/* ) : (
-          <View style={styles.depositOptionsContainer}>
-            <View style={styles.headerSection}>
-              <AppText style={styles.headerTitle}>Deposit</AppText>
-
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3 }}>
-                <AppText style={styles.balanceText}>{`Balance: $${formatNumber(usdcBalance)}`}</AppText>
-                <AppImage source={UsdcLogo} style={{ width: 14, height: 14 }} />
-              </View>
-            </View>
-
-            <Pressable style={styles.cryptoOption} onPress={() => setIsDepositToken(true)}>
-              <View style={styles.cryptoOptionContent}>
-                <LightningIcon width={24} height={24} color="#FAFAFC" />
-                <View>
-                  <AppText style={styles.cryptoTitle}>Crypto</AppText>
-                  <AppText style={styles.cryptoDescription}>Receive USDC from a crypto wallet</AppText>
+                <View style={styles.addressSection}>
+                  <AppText>Your Solana Address</AppText>
+                  <View style={styles.descriptionWrapper}>
+                    <View style={styles.usdcRow}>
+                      <AppText style={styles.description}>Deposit</AppText>
+                      <AppImage source={getLogoToken(selectedToken)} style={styles.usdcLogo} />
+                      <AppText style={styles.description}>{selectedToken}</AppText>
+                      <AppText style={styles.description}>
+                        <AppText style={{ color: '#FFE58F', fontSize: 12, fontFamily: 'Rubik_600SemiBold' }}>
+                          ONLY
+                        </AppText>{' '}
+                        to add to your cash balance
+                      </AppText>
+                    </View>
+                  </View>
                 </View>
+
+                <AppQrCode value={walletAddress} />
+
+                <AppText style={styles.walletAddress}>
+                  {walletAddress}
+                  <Pressable onPress={handleCopyAddress}>
+                    <CopyIcon width={24} height={24} color={'#747475'} />
+                  </Pressable>
+                </AppText>
+
+                <AppText style={{ fontSize: 12, fontFamily: 'Rubik_400Regular', color: '#A7A7A8', lineHeight: 16 }}>
+                  Or
+                </AppText>
+
+                <Pressable
+                  style={({ pressed }) => [styles.copyButton, pressed && styles.copyButtonPressed]}
+                  onPress={() => {
+                    setIsDepositBySeeker(true)
+                  }}
+                >
+                  <AppText style={styles.copyButtonText}>Deposit from Seeker</AppText>
+
+                  <SolanaIcon style={{ width: 15, height: 13 }} />
+                </Pressable>
               </View>
-
-              <QRIcon width={24} height={24} color="#FAFAFC" />
-            </Pressable>
-          </View>
-        )} */}
+            )}
+          </>
+        )}
       </AppDialog>
-
-      <CustomAlert
-        visible={alertVisible}
-        title={alertConfig.title}
-        message={alertConfig.message}
-        type={alertConfig.type}
-        onClose={hideAlert}
-        onConfirm={alertConfig.onConfirm}
-        confirmText={alertConfig.confirmText}
-        cancelText={alertConfig.cancelText}
-        showCancel={alertConfig.showCancel}
-      />
     </>
   )
 }
@@ -171,14 +164,17 @@ const styles = StyleSheet.create({
     fontFamily: 'Rubik_500Medium',
     maxWidth: '80%',
     textAlign: 'center',
+    flexDirection: 'row',
   },
   copyButton: {
     backgroundColor: '#282829',
     borderRadius: 12,
     height: 48,
-    width: 200,
+    width: 230,
     alignItems: 'center',
     justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 8,
   },
   copyButtonPressed: {
     opacity: 0.8,

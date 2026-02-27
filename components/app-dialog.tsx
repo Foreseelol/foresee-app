@@ -5,7 +5,7 @@ import { LinearGradient } from 'expo-linear-gradient'
 import { Modal, ModalProps, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { CloseIcon } from './icons'
 
-const AppDialog: FC<AppDialogProps> = ({ isOpen, children, isShowClose = true, onClose, ...otherProps }) => {
+const AppDialog: FC<AppDialogProps> = ({ isOpen, style, children, isShowClose = true, onClose, ...otherProps }) => {
   const { keyboardHeight } = useKeyboard()
 
   return (
@@ -35,7 +35,7 @@ const AppDialog: FC<AppDialogProps> = ({ isOpen, children, isShowClose = true, o
                 top: -100,
               }}
             />
-            <Pressable style={[styles.modalView]}>
+            <Pressable style={[styles.modalView, style]}>
               {isShowClose && (
                 <View style={styles.header}>
                   <Pressable onPress={onClose}>

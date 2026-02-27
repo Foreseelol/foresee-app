@@ -53,3 +53,10 @@ export enum PositionSummaryTabsEnum {
   Campaigns = 'Campaigns',
   OpenOrder = 'Open Orders',
 }
+
+export enum SupportedTokenEnum {
+  USDC = 'USDC',
+  JUP_USD = 'JupUSD',
+  SOL = 'SOL',
+  SEE = 'SEE',
+}

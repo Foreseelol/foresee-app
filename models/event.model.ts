@@ -6,6 +6,14 @@ export interface EventFeedsInterface {
   feeds: FeedInterface[]
 }
 
+export interface EventFeedsAlphaInterface {
+  limit: number
+  page: number
+  total: number
+  totalPages: number
+  feeds: FeedAlphaInterface[]
+}
+
 export interface FeedInterface {
   id: string
   socialPlatform: string
@@ -14,6 +22,7 @@ export interface FeedInterface {
   socialAccountAvatarUrl: string
   postUrl: string
   postContent: string
+  postMedia?: FeedMediaInterface[]
   postedAt: string
   score: number
   status: string
@@ -22,6 +31,80 @@ export interface FeedInterface {
   relatedMarkets: RelatedMarketType[]
   createdAt: string
   updatedAt: string
+}
+
+interface FeedMediaInterface {
+  type: MediaEnum
+  url: string
+  previewImageUrl: string
+  variants: {
+    bitRate: number
+    contentType: string
+    url: string
+  }[]
+}
+
+export enum MediaEnum {
+  PHOTO = 'photo',
+  VIDEO = 'video',
+}
+
+export interface FeedAlphaInterface extends Omit<FeedInterface, 'relatedMarkets'> {
+  relatedMarkets: RelatedAlphaMarketType[]
+}
+
+export interface RelatedAlphaMarketType {
+  id: string
+  jupiterEventId: string
+  jupiterMarketId: string
+  question: string
+  description: string
+  status: string
+  result: string
+  category: string
+  subcategory: string
+  yesPrice: number
+  noPrice: number
+  volume: number
+  volumeYes: number
+  volumeNo: number
+  liquidity: number
+  liquidityYes: number
+  liquidityNo: number
+  closesAt: string
+  settlesAt: string
+  isActive: boolean
+  isFeatured: boolean
+  feeRate: number
+  lastSyncedAt: string
+  createdAt: string
+  updatedAt: string
+  eventMetadata: EventMetadataType
+  marketMetadata: MarketMetadataType
+  userPositions: UserPositions[]
+  alphaMetadata: {
+    createdAt: string
+    id: string
+    marketId: string
+    metadata: {
+      confidence: number
+      winRate: number
+      risk: string
+      targetRoi: number
+      insiderInfo: InsiderInfoMarketMetadataType
+      recommendPosition: 'yes' | 'no'
+    }
+  }
+}
+
+export type InsiderInfoMarketMetadataType = {
+  pnl: number
+  bestStreak: number
+  predictions: number
+  volume: number
+  bestWin: number
+  boughtPrice: number
+  since: string
 }
 
 export type RelatedMarketType = {
@@ -147,6 +230,7 @@ export interface CreateOrderInterface {
   isBuy: boolean
   depositAmount: number
   assetId: string
+  eventId: string
 }
 
 export interface JupiterOrdersInterface {
@@ -309,4 +393,137 @@ export interface JupiterOpenOrderInterface {
   isYes: boolean
   amount: number
   value: number
+}
+
+export interface JupiterOrderBookData {
+  no: number[][]
+  no_dollars: number[][]
+  yes: number[][]
+  yes_dollars: number[][]
+}
+
+export enum CategoryEnum {
+  All = 'all',
+  Sport = 'sports',
+  Crypto = 'crypto',
+  Politics = 'politics',
+  Economics = 'economics',
+  Tech = 'tech',
+  Esports = 'esports',
+  Culture = 'culture',
+}
+
+export enum JupiterEventSportsSubcategory {
+  F1 = 'f1',
+  EPL = 'epl',
+  NFL = 'nfl',
+  NBA = 'nba',
+  UFC = 'ufc',
+  UCL = 'ucl',
+  CRICKET = 'cricket',
+  BOXING = 'boxing',
+}
+
+export enum JupiterEventEsportsSubcategory {
+  DOTA2 = 'dota2',
+  CS2 = 'cs2',
+  PUPG = 'pubg',
+  VALORANT = 'valorant',
+  LOL = 'lol',
+}
+
+export interface SubCategory {
+  subCategory: string
+  subCategoryTitle: string
+}
+
+export interface Category {
+  category: string
+  categoryTitle: string
+  subCategories: SubCategory[]
+}
+
+export interface JupiterEventMetadata {
+  slug: string
+  title: string
+  isLive: boolean
+  series: string
+  eventId: string
+  imageUrl: string
+  subtitle: string
+  closeTime: string // ISO string
+}
+
+export interface JupiterMarketMetadata {
+  title: string
+  closeTime: number
+  openTime: number
+  isTeamMarket: boolean
+  rulesPrimary: string
+  rulesSecondary: string
+  status: string
+}
+
+export interface JupiterMarket {
+  marketId: string
+  status: string
+  result: string | null
+  openTime: number
+  closeTime: number
+  settlementTime: number
+  metadata: JupiterMarketMetadata
+  pricing: JupiterMarketPricing
+}
+
+export interface JupiterMarketPricing {
+  buyYesPriceUsd: number
+  sellYesPriceUsd: number
+  sellNoPriceUsd: number
+  buyNoPriceUsd: number
+  volume: number
+}
+
+export interface JupiterEvent {
+  eventId: string
+  isActive: boolean
+  beginAt: string // looks like timestamp string
+  category: string
+  subcategory: string
+  isRecommended: boolean
+  isTrending: boolean
+  winner: string
+  metadata: JupiterEventMetadata
+  markets: JupiterMarket[]
+  multipleWinners: boolean
+  isLive: boolean
+  volumeUsd: string
+  closeCondition: string
+  rulesPdf: string
+}
+
+export interface Pagination {
+  start: number
+  end: number
+  total: number
+  hasNext: boolean
+}
+
+export interface FetchJupiterEventResponse {
+  data: JupiterEvent[]
+  pagination: Pagination
+}
+
+export interface JupiterForecastMarketItem {
+  market_ticker: string;
+  event_ticker: string;
+  raw_numerical_forecast: number;
+  numerical_forecast: number;
+  formatted_forecast: string;
+  end_period_ts: number;
+  period_interval: number;
+}
+
+export interface JupiterForecastMarketResponse {
+  value: number;
+  date: string;
 }

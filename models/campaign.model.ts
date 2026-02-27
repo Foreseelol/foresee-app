@@ -41,12 +41,13 @@ export type TicketType = {
 export type OptionType = {
   id: string
   campaignEventId: string
-  value: 'yes' | 'no'
+  value: 'yes' | 'no' | boolean
   totalTickets: number
   userInfos: {
     avatarUrl: string
     twitterHandle: string
   }[]
+  totalJoinedUsers: number
 }
 
 export type EventType = {
@@ -150,8 +151,41 @@ export interface TicketsCampaignInterface {
   option: {
     id: string
     campaignEventId: string
-    value: boolean
+    value: string | boolean
   }
   quantity: number
   isClaimable: boolean
+}
+
+export interface GiftCampaignInterface {
+  campaignEventId: string
+  metadata: GiftCampaignMetadataInterface[]
+  status: string
+  user: {
+    eligibleForFreeTicket: boolean
+    remainingFreeTickets: number
+  }
+}
+
+export interface GiftCampaignMetadataInterface {
+  stage: GiftStageEnum
+  imageUrl: string
+  extendMetadata: {
+    titleButton: string
+    buttonStyle: any
+    buttonTextStyle: any
+  }
+}
+
+export enum GiftStageEnum {
+  DO_TASK = 'DO_TASK',
+  IN_PROGRESSING = 'IN_PROGRESSING',
+  FINISHED_TASKS = 'FINISHED_TASKS',
+}
+
+export enum CampaignCategoryEnum {
+  All = 'All',
+  Trending = 'Trending',
+  Daily = 'Daily',
+  Ecosystem = 'Ecosystem',
 }

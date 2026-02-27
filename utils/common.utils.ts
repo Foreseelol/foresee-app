@@ -1,5 +1,5 @@
 import { CurrentCampaignInterface } from '@/models/campaign.model'
-import { FeedInterface } from '@/models/event.model'
+import { FeedAlphaInterface, FeedInterface } from '@/models/event.model'
 import { Connection, ConnectionConfig, PublicKey } from '@solana/web3.js'
 
 export class CommonUtils {
@@ -78,7 +78,7 @@ export async function retryUntilFeedUpdated(
   getFeedFn: () => Promise<FeedInterface | null>,
   currentFeed: FeedInterface,
   delay: number,
-): Promise<FeedInterface | null> {
+): Promise<FeedInterface | null | FeedAlphaInterface> {
   let retries = 0
 
   while (true) {
@@ -133,4 +133,19 @@ export const getConnection = async (connectionConfig?: ConnectionConfig) => {
   }
 
   return new Connection(rpc, config)
+}
+
+export const getCampaignOptionId = (
+  betAction: 'yes' | 'no' | boolean | undefined,
+  options: { id: string; value: string | boolean }[],
+): string => {
+  if (betAction === undefined) return ''
+
+  const betActionBoolean = betAction === 'yes' ? true : false
+  return options.find((item) => item.value === betAction || item.value === betActionBoolean)?.id || ''
+}
+
+export const truncateHash = (address?: string, startLength = 5, endLength = 5) => {
+  if (!address) return ''
+  return `${address.substring(0, startLength)}...${address.substring(address.length - endLength)}`
 }

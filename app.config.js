@@ -2,7 +2,7 @@ export default {
   expo: {
     name: 'foresee',
     slug: 'foresee',
-    version: '1.0.0',
+    version: '1.3.1',
     orientation: 'portrait',
     icon: './assets/images/adaptive-icon.png',
     scheme: 'foresee',
@@ -20,6 +20,7 @@ export default {
       edgeToEdgeEnabled: true,
       package: 'lol.foresee.app',
       userInterfaceStyle: 'dark',
+      versionCode: 31,
     },
     web: {
       bundler: 'metro',
@@ -57,7 +58,7 @@ export default {
     extra: {
       router: {},
       eas: {
-        projectId: '',
+        projectId: '5d2fa2ed-3381-403d-a625-e53dd2311bcb',
       },
       // Properly resolve environment variables
       privyAppId: process.env.EXPO_PUBLIC_PRIVY_APP_ID,

@@ -43,11 +43,9 @@ const PositionsHistory = () => {
       setLoading(true)
       const response = await eventService.getJupiterPositions(pageNum)
 
-      const filterPositions = response?.positions?.filter((item) => item.amount > 0) || []
-
       const newData = {
         ...response,
-        positions: filterPositions,
+        positions: response?.positions || [],
         limit: response?.limit || 100,
         page: response?.page || 1,
         total: response?.total || 0,
@@ -169,7 +167,7 @@ const PositionsHistory = () => {
     <>
       <FlatList
         ref={flatListRef}
-        data={positionsHistory?.positions || []}
+        data={positionsHistory?.positions.filter((item) => item.amount > 0 && !item.isSettled) || []}
         renderItem={({ item }: { item: JupiterPositionInterface }) => (
           <PositionSummaryCard
             dataCard={item}

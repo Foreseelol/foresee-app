@@ -1,21 +1,22 @@
-import { ForeseeLogo, TickCircleImage } from '@/assets/images'
+import { CongratulationsImage, ForeseeLogo, ReferInputImage } from '@/assets/images'
 import { AppButton } from '@/components/app-button'
 import { AppImage } from '@/components/app-image'
-import AppInput from '@/components/app-input'
 import { AppText } from '@/components/app-text'
 import useFirebaseAnalytics from '@/hooks/useFirebaseAnalytics'
+import { apiClient } from '@/services/api-client'
 import { userService } from '@/services/user-service'
 import { SubmitReferenceInterface, useUserStore } from '@/stores/user-store'
 import React, { FC, Fragment, useEffect, useState } from 'react'
-import { Pressable, StyleSheet, View } from 'react-native'
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native'
 
 const ReferralCode: FC<ReferralCodeProps> = ({ onDoNotCode, onDone }) => {
   const analytics = useFirebaseAnalytics()
-  const { userProfile } = useUserStore()
+  const { userProfile, setUserProfile } = useUserStore()
 
   const [referralCode, setReferralCode] = useState('')
   const [submitRefer, setSubmitRefer] = useState<SubmitReferenceInterface | undefined>(undefined)
   const [messageError, setMessageErorr] = useState('')
+  const [isFocused, setIsFocused] = useState(false)
 
   const handleSubmitReferral = async () => {
     try {
@@ -23,10 +24,18 @@ const ReferralCode: FC<ReferralCodeProps> = ({ onDoNotCode, onDone }) => {
       analytics.logReferralAction({ ref_code: referralCode }, 'add_ref_initiated')
       const res = await userService.postSubmitReference(referralCode)
 
-      if (res) {
+      if (res?.messageError) {
+        setMessageErorr(res?.messageError)
+
+        return
+      } else {
         analytics.logReferralAction({ ref_code: referralCode, success: true }, 'add_ref_success')
-        await userService.fetchCurrentUser(true)
-        setSubmitRefer(res)
+        setSubmitRefer(res?.data)
+        const profile = await apiClient.getCurrentUser()
+
+        if (profile.statusCode === 200) {
+          setUserProfile(profile.data)
+        }
       }
     } catch (error: any) {
       console.log('error', error)
@@ -47,75 +56,64 @@ const ReferralCode: FC<ReferralCodeProps> = ({ onDoNotCode, onDone }) => {
   }, [referralCode, userProfile])
 
   return (
-    <View
-      style={{
-        flex: 1,
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        paddingTop: 120,
-        paddingBottom: 60,
-        paddingHorizontal: 20,
-        width: '100%',
-        alignContent: 'center',
-      }}
-    >
+    <View style={styles.container}>
       {submitRefer ? (
         <>
-          <View style={{ alignItems: 'center', gap: 12 }}>
-            <AppImage source={TickCircleImage} style={styles.logo} />
-            <AppText style={{ fontSize: 18, color: '#71DB20' }}>Successful</AppText>
+          <View style={styles.congratsHeader}>
+            <AppImage source={CongratulationsImage} style={styles.congratsImage} />
+            <AppText style={styles.congratsTitle}>Congratulations</AppText>
           </View>
 
-          <View style={{ flexDirection: 'column', alignItems: 'center', gap: 12 }}>
-            <AppText style={{ fontSize: 14, fontFamily: 'Rubik_400Regular', color: '#C0C0C2' }}>
-              You’re referred by
-            </AppText>
+          <View style={styles.referredBySection}>
+            <AppText style={styles.referredByLabel}>{`You're referred by`}</AppText>
             <AppImage
               source={`https://unavatar.io/x/${submitRefer?.twitterHandle}` || submitRefer?.avatarUrl}
-              style={{ width: 70, height: 70, borderRadius: 1000 }}
+              style={styles.referrerAvatar}
             />
-            <AppText style={{ fontSize: 20, color: '#FFFFFF' }}>{submitRefer?.displayName}</AppText>
+            <AppText style={styles.referrerName}>{submitRefer?.displayName}</AppText>
           </View>
 
           <AppButton title="Done" onPress={onDone} />
         </>
       ) : (
         <>
-          <View style={{ alignItems: 'center', gap: 8 }}>
+          <View style={styles.header}>
             <AppImage source={ForeseeLogo} style={styles.logo} />
-            <AppText style={{ fontSize: 24 }}>Referral Code</AppText>
-            <AppText style={{ color: '#C0C0C2', fontSize: 14, fontFamily: 'Rubik_400Regular' }}>
-              Got a referral code from a friend? Enter it here
-            </AppText>
+            <AppText style={styles.title}>Referral Code</AppText>
+            <AppText style={styles.subtitle}>Got a referral code from a friend? Enter it here</AppText>
           </View>
 
-          <View style={{ gap: 10, width: '100%' }}>
-            {messageError ? (
-              <AppText style={{ fontSize: 14, fontFamily: 'Rubik_400Regular', lineHeight: 18, color: '#C71414' }}>
-                {messageError}
-              </AppText>
-            ) : (
-              <Fragment />
-            )}
-            <AppInput
-              placeholder="Input referral code"
-              style={{ width: '100%' }}
-              wrapperStyle={{ width: '100%' }}
-              onChangeText={(value) => setReferralCode(value)}
-            />
+          <AppImage source={ReferInputImage} style={styles.referInputImage} />
+
+          <View style={styles.inputSection}>
+            <View style={[styles.inputContainer, messageError && styles.inputContainerError]}>
+              <AppText style={styles.inputLabel}>Referral code:</AppText>
+
+              <View style={styles.textInputWrapper}>
+                <TextInput
+                  value={referralCode}
+                  onChangeText={setReferralCode}
+                  onFocus={() => setIsFocused(true)}
+                  onBlur={() => setIsFocused(false)}
+                  style={[styles.textInput, messageError && styles.textInputError]}
+                />
+
+                {!referralCode && !isFocused && <Text style={styles.placeholder}>Input referral code</Text>}
+              </View>
+            </View>
+
+            {messageError ? <AppText style={styles.errorText}>{messageError}</AppText> : <Fragment />}
           </View>
 
-          <View style={{ width: '100%', alignItems: 'center', gap: 12 }}>
+          <View style={styles.buttonSection}>
             <AppButton
               title="Continue"
               onPress={handleSubmitReferral}
               disabled={!referralCode || referralCode === userProfile?.twitterHandle}
             />
 
-            <Pressable onPress={onDoNotCode}>
-              <AppText style={{ color: '#C0C0C2', fontSize: 12, lineHeight: 20, fontFamily: 'Rubik_400Regular' }}>
-                I don’t have a code
-              </AppText>
+            <Pressable onPress={onDoNotCode} style={styles.noCodeButton}>
+              <AppText style={styles.noCodeButtonText}>{"I don't have a code"}</AppText>
             </Pressable>
           </View>
         </>
@@ -132,8 +130,144 @@ interface ReferralCodeProps {
 }
 
 const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingTop: 30,
+    paddingBottom: 20,
+    paddingHorizontal: 20,
+    width: '100%',
+    alignContent: 'center',
+    gap: 30,
+  },
+  // Success state styles
+  congratsHeader: {
+    alignItems: 'center',
+    gap: 12,
+  },
+  congratsImage: {
+    width: 111,
+    height: 93,
+  },
+  congratsTitle: {
+    fontSize: 18,
+  },
+  referredBySection: {
+    flexDirection: 'column',
+    alignItems: 'center',
+    gap: 12,
+  },
+  referredByLabel: {
+    fontSize: 14,
+    fontFamily: 'Rubik_400Regular',
+    color: '#C0C0C2',
+  },
+  referrerAvatar: {
+    width: 70,
+    height: 70,
+    borderRadius: 1000,
+  },
+  referrerName: {
+    fontSize: 20,
+    color: '#FFFFFF',
+  },
+  // Initial state styles
+  header: {
+    alignItems: 'center',
+    gap: 8,
+  },
   logo: {
     width: 56,
     height: 56,
+  },
+  title: {
+    fontSize: 24,
+  },
+  subtitle: {
+    color: '#C0C0C2',
+    fontSize: 14,
+    fontFamily: 'Rubik_400Regular',
+  },
+  referInputImage: {
+    width: 157,
+    height: 143,
+  },
+  inputSection: {
+    gap: 10,
+    width: '100%',
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 4,
+    borderWidth: 1,
+    borderColor: '#D4D4D4',
+    justifyContent: 'space-between',
+    borderRadius: 8,
+    height: 46,
+    gap: 16,
+  },
+  inputContainerError: {
+    borderColor: '#C71414',
+  },
+  inputLabel: {
+    fontSize: 12,
+    lineHeight: 18,
+    color: '#A3A3A3',
+    fontFamily: 'Rubik_400Regular',
+  },
+  textInputWrapper: {
+    position: 'relative',
+    flex: 1,
+  },
+  textInput: {
+    textAlign: 'right',
+    padding: 0,
+    fontSize: 14,
+    lineHeight: 18,
+    fontFamily: 'Rubik_600SemiBold',
+    minWidth: 150,
+    color: '#FFFFFF',
+    width: '100%',
+  },
+  textInputError: {
+    color: '#C71414',
+  },
+  placeholder: {
+    position: 'absolute',
+    right: 0,
+    fontSize: 14,
+    color: '#A3A3A3',
+    fontFamily: 'Rubik_400Regular',
+    fontStyle: 'italic',
+    zIndex: -1,
+  },
+  errorText: {
+    fontSize: 12,
+    fontFamily: 'Rubik_400Regular',
+    lineHeight: 18,
+    color: '#C71414',
+  },
+  buttonSection: {
+    width: '100%',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 20,
+  },
+  noCodeButton: {
+    backgroundColor: '#282829',
+    width: '100%',
+    alignItems: 'center',
+    height: 48,
+    justifyContent: 'center',
+    borderRadius: 12,
+  },
+  noCodeButtonText: {
+    color: '#C0C0C2',
+    fontSize: 14,
+    lineHeight: 20,
+    fontFamily: 'Rubik_400Regular',
   },
 })

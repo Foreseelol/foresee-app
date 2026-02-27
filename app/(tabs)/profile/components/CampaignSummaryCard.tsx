@@ -15,22 +15,21 @@ const CampaignSummaryCard: FC<CampaignSummaryCardProps> = ({ sticky, dataCard, o
     const currentValue = dataCard.quantity * dataCard.campaignEvent.ticketPrice
 
     const campaignEvent = dataCard.campaignEvent
-    const totalTicketSold = campaignEvent.ticketCounts.reduce((sum, current) => sum + current.totalTickets, 0) || 0
-    const totalVolume = campaignEvent.initPrize + totalTicketSold * campaignEvent.ticketPrice
 
-    const userBuyTickets = Number(dataCard.quantity)
+    const ticketPrice = campaignEvent.ticketPrice
+    const totalTicketSold =
+      campaignEvent.ticketCounts.reduce((sum, current) => sum + Number(current.totalTickets), 0) || 0
 
     const userBetOptionId = dataCard.option.id
 
     const totalTicketSoldWinning =
-      userBuyTickets +
-      (campaignEvent?.ticketCounts.find((item) => item.campaignOptionId === userBetOptionId)?.totalTickets || 0)
+      campaignEvent?.ticketCounts.find((item) => item.campaignOptionId === userBetOptionId)?.totalTickets || 0
 
-    const totalUserTickets = userBuyTickets
+    const totalWin =
+      ((totalTicketSold * ticketPrice + campaignEvent.initPrize) / Number(totalTicketSoldWinning)) *
+        Number(dataCard.quantity) || 0
 
-    const totalWin = (totalVolume / totalTicketSoldWinning) * totalUserTickets || 0
-
-    const claimPercent = totalWin / currentValue || 0
+    const claimPercent = ((totalWin - currentValue) / currentValue) * 100 || 0
 
     return {
       totalWin,
@@ -55,8 +54,13 @@ const CampaignSummaryCard: FC<CampaignSummaryCardProps> = ({ sticky, dataCard, o
               </AppText>{' '}
               tickets on
             </AppText>
-            <AppText style={[styles.betType, dataCard.option.value ? styles.betYes : styles.betNo]}>
-              {dataCard.option.value ? 'Yes' : 'No'}
+            <AppText
+              style={[
+                styles.betType,
+                dataCard.option.value === true || dataCard.option.value === 'yes' ? styles.betYes : styles.betNo,
+              ]}
+            >
+              {dataCard.option.value === true || dataCard.option.value === 'yes' ? 'Yes' : 'No'}
             </AppText>
             {dataCard.isClaimable ? (
               <Fragment />
@@ -79,7 +83,7 @@ const CampaignSummaryCard: FC<CampaignSummaryCardProps> = ({ sticky, dataCard, o
           <AppText style={styles.currentValue}>${formatNumber(currentValue)}</AppText>
 
           <AppText style={[styles.profitLoss, totalWin > 0 ? styles.profit : styles.loss]}>
-            {totalWin > 0 ? '+' : '-'}${formatNumber(totalWin)} ({formatNumber(claimPercent)}%)
+            {`$${formatNumber(totalWin)} (${'+' + formatNumber(claimPercent)}%)`}
           </AppText>
 
           <AppButton

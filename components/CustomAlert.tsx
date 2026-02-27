@@ -1,7 +1,7 @@
 import React from 'react'
 
+import { Dimensions, Modal, StyleSheet, Text, TouchableOpacity, View } from 'react-native'
 import { AppButton } from './app-button'
-import { Modal, View, Text, StyleSheet, TouchableOpacity, Dimensions } from 'react-native'
 
 interface CustomAlertProps {
   visible: boolean
@@ -121,6 +121,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 8,
+    zIndex: 100,
   },
   iconContainer: {
     width: 56,

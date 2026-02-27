@@ -1,104 +1,51 @@
-import { ComingSoonImage } from '@/assets/images'
-import { AppImage } from '@/components/app-image'
 import { AppPage } from '@/components/app-page'
-import { AppText } from '@/components/app-text'
-import CustomAlert from '@/components/CustomAlert'
-import { CopyIcon, SolanaIcon } from '@/components/icons'
-import { useCustomAlert } from '@/hooks/useCustomAlert'
 import useFirebaseAnalytics from '@/hooks/useFirebaseAnalytics'
+import { referralService } from '@/services/referral-service'
 import { useUserStore } from '@/stores/user-store'
-import * as Clipboard from 'expo-clipboard'
-import { isNil } from 'lodash'
+import { usePathname } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native'
-import ReferralCode from './components/ReferralCode'
+import { StyleSheet, View } from 'react-native'
+import Banner from './components/Banner'
+import Cashback from './components/Cashback'
+import Ranking from './components/Ranking'
+import ReferralInfo from './components/Referralnfo'
+import Statistic from './components/Statistic'
 
 export default function Referral() {
+  const pathName = usePathname()
   const analytics = useFirebaseAnalytics()
 
   const { userProfile } = useUserStore()
-  const { alertVisible, alertConfig, hideAlert, showSuccess } = useCustomAlert()
 
-  const [isEnterCode, setIsEnterCode] = useState(false)
-
-  const handleCopyReferral = async () => {
-    try {
-      analytics.logNavigationButtonAction({ button_name: 'Copy referral' }, 'button_click')
-      await Clipboard.setStringAsync(userProfile?.twitterHandle || '')
-      showSuccess('Copy success!', `${userProfile?.twitterHandle}`)
-    } catch (error) {
-      console.error('❌ Failed to copy address:', error)
-      Alert.alert('Error', 'Failed to copy address')
-    }
-  }
+  const [isShowRanking, setIsShowRanking] = useState(false)
 
   useEffect(() => {
-    analytics.logNavigationButtonAction({ screen_name: 'profile' }, 'screen_view')
+    if (pathName !== '/referral') return
+    referralService.getRewardReferralStatisticService()
+    referralService.getRewardTiersService()
+  }, [pathName])
+
+  useEffect(() => {
+    if (pathName !== '/referral' || !userProfile?.id) return
+    referralService.getRewardReferralCampaignService(userProfile?.id)
+  }, [pathName, userProfile])
+
+  useEffect(() => {
+    analytics.logNavigationButtonAction({ screen_name: 'referral' }, 'screen_view')
   }, [])
 
-  if (isEnterCode) {
-    return <ReferralCode onDoNotCode={() => setIsEnterCode(false)} onDone={() => setIsEnterCode(false)} />
-  }
-
-  return (
+  return isShowRanking ? (
+    <View style={{ gap: 16, paddingVertical: 40, flex: 1 }}>
+      <Ranking onBack={() => setIsShowRanking(false)} />
+    </View>
+  ) : (
     <AppPage>
       <View style={styles.container}>
-        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-          <AppText>Referrals</AppText>
-
-          {isNil(userProfile?.referral) && (
-            <Pressable onPress={() => setIsEnterCode(true)}>
-              <AppText style={{ fontSize: 12, fontFamily: 'Rubik_500Medium', color: '#A7A7A8' }}>Enter code</AppText>
-            </Pressable>
-          )}
-        </View>
-
-        <View style={{ alignItems: 'center', gap: 10 }}>
-          <View style={styles.totalEarnedRow}>
-            <AppImage source={ComingSoonImage} style={{ width: 104, height: 84 }} />
-          </View>
-          <AppText style={{ fontSize: 12, fontFamily: 'Rubik_400Regular', color: '#8D8E8F' }}>Total Earning</AppText>
-        </View>
-
-        <View style={styles.referralCard}>
-          <View style={styles.referralHeader}>
-            <SolanaIcon width={15} height={13} color="#FAFAFC" />
-            <Text style={styles.referralHeaderText}>{`Seeker Exclusive: Earning 50% of your friends' fees `}</Text>
-          </View>
-
-          <View style={styles.statsRow}>
-            <View style={styles.statContainer}>
-              <AppImage source={ComingSoonImage} style={{ width: 54, height: 44 }} />
-            </View>
-
-            <View style={styles.statContainer}>
-              <AppImage source={ComingSoonImage} style={{ width: 54, height: 44 }} />
-            </View>
-          </View>
-        </View>
-
-        <View style={styles.referralLinkCard}>
-          <View style={styles.referralLinkContent}>
-            <AppText style={styles.referralLinkLabel}>Your referral link</AppText>
-            <AppText style={styles.referralLinkValue}>{userProfile?.twitterHandle}</AppText>
-          </View>
-
-          <Pressable onPress={handleCopyReferral}>
-            <CopyIcon width={24} height={24} color="#1C46F5" />
-          </Pressable>
-        </View>
+        <Statistic />
+        <Banner onPressBanner={() => setIsShowRanking(true)} />
+        <ReferralInfo />
+        <Cashback />
       </View>
-      <CustomAlert
-        visible={alertVisible}
-        title={alertConfig.title}
-        message={alertConfig.message}
-        type={alertConfig.type}
-        onClose={hideAlert}
-        onConfirm={alertConfig.onConfirm}
-        confirmText={alertConfig.confirmText}
-        cancelText={alertConfig.cancelText}
-        showCancel={alertConfig.showCancel}
-      />
     </AppPage>
   )
 }

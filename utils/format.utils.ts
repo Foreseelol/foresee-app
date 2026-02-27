@@ -75,3 +75,33 @@ export const calculateRate = (amount1: number, amount2: number): string => {
 export const calculateSlippage = (slippageBps?: number) => {
   return (slippageBps ?? 0) / 100
 }
+
+export const getTimeAgo = (dateString: string): string => {
+  if (!dateString) return 'just\u00A0now'
+
+  const now = new Date()
+  const past = new Date(dateString)
+
+  if (isNaN(past.getTime())) return 'just\u00A0now'
+
+  const diffMs = now.getTime() - past.getTime()
+
+  if (diffMs < 0) return 'just\u00A0now'
+
+  const minutes = Math.floor(diffMs / (1000 * 60))
+  const hours = Math.floor(diffMs / (1000 * 60 * 60))
+  const days = Math.floor(diffMs / (1000 * 60 * 60 * 24))
+  const months = Math.floor(days / 30)
+  const years = Math.floor(days / 365)
+
+  if (minutes < 1) return 'just\u00A0now'
+  if (minutes < 60) return `${minutes} minute${minutes > 1 ? 's' : ''} ago`
+  if (hours < 24) return `${hours} hour${hours > 1 ? 's' : ''} ago`
+  if (days < 30) return `${days} day${days > 1 ? 's' : ''} ago`
+  if (years < 1) return `${months} month${months > 1 ? 's' : ''} ago`
+  return `${years} year${years > 1 ? 's' : ''} ago`
+}
+
+export const handleGetSolScanLink = (txHash: string): string => {
+  return `https://solscan.io/tx/${txHash}`
+}
